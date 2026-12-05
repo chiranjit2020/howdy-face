@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { ArrowIcon, CamIcon, ClockIcon, LeaveIcon, MicIcon, MoreIcon, NoAccountIcon, NoRecordIcon, Sparks } from "@/components/ui/icons";
+import { CamIcon, ClockIcon, LeaveIcon, MicIcon, MoreIcon, NoAccountIcon, NoRecordIcon, Sparks } from "@/components/ui/icons";
 import { pathFromInviteLink } from "@/lib/fragment";
 import type { RoomMode } from "@/lib/validation";
 import { Brand } from "./Brand";
@@ -15,6 +15,7 @@ export function Landing() {
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
 
   async function createRoom() {
     setBusy(true);
@@ -54,82 +55,103 @@ export function Landing() {
           <p className="w-fit rounded-full bg-sky-deep px-3.5 py-1.5 text-sm font-medium">Video calls from Howdy</p>
 
           <h1 className="mt-6 font-display text-[2.75rem] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-6xl">
-            Face to face,
+            <span className="whitespace-nowrap font-sans">Face-to-face,</span>
             <br />
             <span className="font-serif font-medium italic">then gone.</span>
           </h1>
-          <p className="mt-5 max-w-md text-lg leading-relaxed text-white/90">
+          <p className="mt-4 max-w-md text-lg leading-relaxed text-white/90">
             Start a call, share the link, talk. When the call ends, the room is deleted.
           </p>
 
-          <fieldset className="mt-8 flex w-fit gap-1 rounded-full bg-sky-deep/70 p-1" aria-label="Call type">
-            {(["meeting", "broadcast"] as const).map((m) => (
-              <label
-                key={m}
-                className={`cursor-pointer rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-white ${
-                  mode === m ? "bg-white text-sky-ink" : "text-white/85 hover:text-white"
-                }`}
+          {/* One group: what kind of call, start it, or join one you were sent */}
+          <div className="mt-8 flex flex-col gap-3">
+            <div className="flex w-full flex-wrap items-center gap-1.5 rounded-[30px] bg-white/15 p-1.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] backdrop-blur-md sm:w-fit sm:flex-nowrap">
+              <fieldset className="flex flex-1 gap-1 sm:flex-none" aria-label="Who can talk">
+                {(["meeting", "broadcast"] as const).map((m) => (
+                  <label
+                    key={m}
+                    className={`flex h-12 flex-1 cursor-pointer items-center justify-center rounded-full px-4 text-sm font-semibold transition-colors duration-100 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-white sm:flex-none ${
+                      mode === m ? "bg-white text-sky-ink" : "text-white/85 hover:text-white"
+                    }`}
+                  >
+                    <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
+                    {m === "meeting" ? "Meeting" : "Broadcast"}
+                  </label>
+                ))}
+              </fieldset>
+              <Button
+                variant="primary"
+                className="h-12 w-full px-7 text-base sm:w-auto"
+                onClick={() => !busy && void createRoom()}
+                aria-busy={busy}
               >
-                <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
-                {m === "meeting" ? "Meeting" : "Broadcast"}
-              </label>
-            ))}
-          </fieldset>
-          <p className="mt-2 pl-1 text-sm text-white/80">
-            {mode === "meeting" ? "Everyone can talk and share video" : "Only you share video, others watch"}
-          </p>
-
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Button variant="primary" className="h-14 px-8 text-lg" onClick={() => !busy && void createRoom()} aria-busy={busy}>
-              Start a call
-            </Button>
-            <form onSubmit={join} className="flex h-14 min-w-0 flex-1 items-center rounded-full bg-white pl-5 pr-1.5 sm:max-w-xs">
-              <label htmlFor="invite" className="sr-only">
-                Invite link
-              </label>
-              <input
-                id="invite"
-                value={link}
-                onChange={(e) => {
-                  setLink(e.target.value);
-                  setLinkError(null);
-                }}
-                placeholder="Paste an invite link"
-                autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-muted"
-              />
-              <button
-                type="submit"
-                aria-label="Join"
-                disabled={!link.trim()}
-                className="btn btn-round btn-primary shrink-0"
-              >
-                <ArrowIcon />
-              </button>
-            </form>
-          </div>
-          {(error || linkError) && (
-            <p role="alert" className="appear mt-3 w-fit rounded-full bg-white px-4 py-2 text-sm font-medium text-danger">
-              {error ?? linkError}
+                Start a call
+              </Button>
+            </div>
+            <p className="pl-4 text-sm text-white/80">
+              {mode === "meeting" ? "Everyone can talk and share video" : "Only you share video, others watch"}
             </p>
-          )}
 
-          <ul className="mt-8 flex flex-wrap gap-2 text-sm font-medium">
-            {[
-              [NoAccountIcon, "No account"],
-              [NoRecordIcon, "Nothing recorded"],
-              [ClockIcon, "Gone in 4 hours at most"],
-            ].map(([Icon, text]) => {
-              const I = Icon as typeof ClockIcon;
-              return (
-                <li key={text as string} className="flex items-center gap-2 rounded-full bg-sky-deep px-3.5 py-2">
-                  <I className="size-[18px]" />
-                  {text as string}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-4 text-xs text-white/75">Calls are encrypted in transit, not end to end</p>
+            {!joinOpen ? (
+              <button
+                type="button"
+                onClick={() => setJoinOpen(true)}
+                className="w-fit pl-4 text-sm font-semibold text-white underline decoration-white/40 underline-offset-4 transition-colors duration-100 hover:decoration-white"
+              >
+                Someone sent you a link?
+              </button>
+            ) : (
+              <form onSubmit={join} className="appear flex max-w-md flex-col gap-2">
+                <label htmlFor="invite" className="pl-4 text-sm font-semibold">
+                  Paste the link someone sent you
+                </label>
+                <div className="flex h-14 items-center rounded-full bg-white pl-5 pr-1.5">
+                  <input
+                    id="invite"
+                    autoFocus
+                    value={link}
+                    onChange={(e) => {
+                      setLink(e.target.value);
+                      setLinkError(null);
+                    }}
+                    placeholder={`${window.location.host}/r/…`}
+                    autoComplete="off"
+                    inputMode="url"
+                    className="min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-muted"
+                  />
+                  <button type="submit" disabled={!link.trim()} className="btn btn-primary h-11 shrink-0 px-5">
+                    Join
+                  </button>
+                </div>
+                <p className="pl-4 text-sm text-white/80">Or just tap the link itself, it opens the call</p>
+              </form>
+            )}
+            {(error || linkError) && (
+              <p role="alert" className="appear w-fit rounded-full bg-white px-4 py-2 text-sm font-medium text-danger">
+                {error ?? linkError}
+              </p>
+            )}
+          </div>
+
+          {/* One group: why it's safe */}
+          <div className="mt-10 border-t border-white/20 pt-5">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+              {[
+                [NoAccountIcon, "No account"],
+                [NoRecordIcon, "Nothing recorded"],
+                [ClockIcon, "Gone in 4 hours at most"],
+              ].map(([Icon, text]) => {
+                const I = Icon as typeof ClockIcon;
+                return (
+                  <li key={text as string} className="flex items-center gap-2">
+                    <I className="size-[18px] text-white/80" />
+                    {text as string}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-xs text-white/70">Calls are encrypted in transit, not end to end</p>
+          </div>
         </div>
 
         <CallPreview />
