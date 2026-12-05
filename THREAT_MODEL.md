@@ -54,7 +54,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 | S2 | Pretending to be the host | Role decided by which secret matches the stored hash, never by a client field [V `rooms.ts`, `livekit.ts`]. | Built |
 | S3 | Claiming another participant's identity | Identities are server-generated random strings bound into the signed token [V]. | Built |
 | S4 | Forged LiveKit webhook (e.g. fake `room_finished` to wipe state) | `WebhookReceiver` signature check with the API secret; unsigned, wrongly signed or altered bodies get 401 [V tests/security.test.ts]. | Built |
-| S5 | Spoofed IP to dodge rate limits via `X-Forwarded-For` | On Vercel the header is overwritten by Vercel [V Vercel docs]. **The Cloudflare DNS record must be DNS-only (grey cloud)**: if proxied, Vercel would see Cloudflare IPs and every visitor would share a bucket. | Step 2/3 |
+| S5 | Spoofed IP to dodge rate limits via `X-Forwarded-For` | On Vercel the header is overwritten by Vercel [V Vercel docs]. **The Cloudflare DNS record is DNS-only (grey cloud)** [V, set 2026-12-06]: if proxied, Vercel would see Cloudflare IPs and every visitor would share a bucket. | Built |
 
 ### Tampering
 
@@ -90,7 +90,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 | D1 | Script creates thousands of rooms | Per-IP limit **and** a global hourly cap, both in Redis so they hold across all Vercel instances, plus at most 50 live rooms (counted on LiveKit) [V]. | Built |
 | D2 | Bots join rooms to burn LiveKit minutes | Per-IP join limit, per-room participant caps (12 / 100), 4-hour hard lifetime, room closes 2 min after the last person leaves, 50 live rooms at most [V]. | Built |
 | D3 | Brute-forcing invite secrets | 256-bit secrets make guessing hopeless; 10 failed joins per IP per 10 min, then 429 [V]. A per-room failure counter was **rejected**: an attacker could use it to lock real guests out of a room. | Built |
-| D4 | Burning Upstash's 500K commands/month | Each request uses a fixed, small number of commands (counted in SECURITY.md §4). Waiting-room polling is bounded. An alarm at 70% usage. | Step 2 / Phase 5 |
+| D4 | Burning Upstash's 500K commands/month | Each request uses a fixed, small number of commands (counted in SECURITY.md §4). Waiting-room polling is bounded. Upstash's console offers no usage alert on the free tier [V, checked 2026-12-06], so usage is checked by hand for now; an in-app check is a Phase 8 item. | Partly built |
 | D5 | Distributed bots (many IPs) | Per-IP limits do not stop them. Global caps keep the damage bounded. A bot challenge (e.g. Cloudflare Turnstile, free) is the next step if abuse is seen. | Decision D11 |
 
 ### Elevation of privilege

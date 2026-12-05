@@ -53,7 +53,7 @@ Per-IP limits key on an HMAC of the IP (the raw IP is never stored). Fixed windo
 | LiveKit webhook (`room_finished`) | — (signed) | — | 1 pipeline |
 | Waiting-room poll (Phase 5) | 1 every 3 s, max 2 min | — | ~2 |
 
-Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 joins a day before the free tier runs out. Alert at 70% (set up in Step 3).
+Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 joins a day before the free tier runs out. Upstash's console has no configurable usage alert on the free tier, so usage is checked by hand until an in-app check is built (Phase 8).
 
 ## 5. HTTP security headers
 
@@ -71,11 +71,12 @@ Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 
 
 ## 6. Infrastructure settings that are part of security
 
-- **Cloudflare DNS for `face.chiranjitkarmakar.com`: DNS-only (grey cloud).** A proxied record would hide real client IPs from Vercel and break per-IP rate limits, and would add another party that sees the traffic.
-- **LiveKit Cloud project `howdy-face`:** analytics region EU (Frankfurt), agent observability **off**, a dedicated server API key. The default key created with the project should be deleted.
+- **Cloudflare DNS for `face.chiranjitkarmakar.com`: CNAME to Vercel, DNS-only (grey cloud).** A proxied record would hide real client IPs from Vercel and break per-IP rate limits, and would add another party that sees the traffic.
+- **LiveKit Cloud project `howdy-face`:** analytics region EU (Frankfurt), agent observability **off**, one dedicated server API key (the default key is gone). Webhook `https://face.chiranjitkarmakar.com/api/livekit/webhook`, signed with that key.
 - **Upstash database `howdy-face`:** separate account from Howdy's production database, Mumbai region, eviction off, free tier.
-- **Vercel:** function region `bom1` (Mumbai) next to Redis; production env vars marked Sensitive; preview deployments use a separate LiveKit key.
-- **GitHub:** branch protection on `main` (PR + passing CI); Dependabot alerts on.
+- **Vercel:** project `howdy-face`, function region `bom1` (Mumbai) next to Redis; the six server variables exist only in Production and are Sensitive. Preview deployments get **no** keys, so a pull request can never reach the real LiveKit or Redis.
+- **Deploys:** the Vercel GitHub app has access to this repo only among HowdyFace's; merging to `main` deploys production. `.vercelignore` keeps `.env*` and LAN files out of CLI uploads.
+- **GitHub:** branch protection on `main` (PR + passing CI); secret scanning with push protection. Dependabot alerts: off, to be turned on.
 
 ## 7. Release gate
 

@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:cloud": "next build && node --env-file=.env.cloud.local node_modules/@playwright/test/cli.js test"
+    "test:e2e:cloud": "next build && node --env-file=.env.cloud.local node_modules/@playwright/test/cli.js test",
+    "test:e2e:prod": "playwright test"
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",
