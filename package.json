@@ -8,11 +8,14 @@
     "setup:lan": "node scripts/setup-lan.mjs",
     "lan": "next build && node server.mjs",
     "lan:dev": "node server.mjs --dev",
+    "dev:cloud": "node --env-file=.env.cloud.local node_modules/next/dist/bin/next dev -p 3000",
+    "start:cloud": "node --env-file=.env.cloud.local node_modules/next/dist/bin/next start -p 3000",
     "build": "next build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:cloud": "next build && node --env-file=.env.cloud.local node_modules/@playwright/test/cli.js test"
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",

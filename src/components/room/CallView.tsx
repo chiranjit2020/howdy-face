@@ -11,7 +11,7 @@ import {
   useTracks,
 } from "@livekit/components-react";
 import { ConnectionQuality, ConnectionState, DisconnectReason, Track, VideoPresets, type Participant, type RoomOptions } from "livekit-client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
@@ -21,6 +21,7 @@ import { VideoStage } from "./VideoStage";
 interface Props {
   roomId: string;
   token: string;
+  serverUrl: string;
   role: Role;
   mode: RoomMode;
   choice: JoinChoice;
@@ -44,9 +45,7 @@ const roomOptions: RoomOptions = {
   },
 };
 
-export function CallView({ roomId, token, role, mode, choice, hostSecret, onDisconnected }: Props) {
-  // The SFU signaling endpoint is proxied on this same https origin (see server.mjs).
-  const serverUrl = useMemo(() => `wss://${window.location.host}`, []);
+export function CallView({ roomId, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
   const publishes = role !== "viewer";
 
   return (

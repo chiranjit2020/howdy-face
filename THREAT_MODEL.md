@@ -53,7 +53,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 | S1 | Guessing a room link | Room ID 128-bit random, invite secret 256-bit random, both from `crypto.randomBytes` [V `secrets.ts`]. Room ID is not a credential. | Built |
 | S2 | Pretending to be the host | Role decided by which secret matches the stored hash, never by a client field [V `rooms.ts`, `livekit.ts`]. | Built |
 | S3 | Claiming another participant's identity | Identities are server-generated random strings bound into the signed token [V]. | Built |
-| S4 | Forged LiveKit webhook (e.g. fake `room_finished` to wipe state) | `WebhookReceiver` signature check with the API secret; reject on failure. | Step 2 |
+| S4 | Forged LiveKit webhook (e.g. fake `room_finished` to wipe state) | `WebhookReceiver` signature check with the API secret; unsigned, wrongly signed or altered bodies get 401 [V tests/security.test.ts]. | Built |
 | S5 | Spoofed IP to dodge rate limits via `X-Forwarded-For` | On Vercel the header is overwritten by Vercel [V Vercel docs]. **The Cloudflare DNS record must be DNS-only (grey cloud)**: if proxied, Vercel would see Cloudflare IPs and every visitor would share a bucket. | Step 2/3 |
 
 ### Tampering
@@ -77,19 +77,19 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 |---|---|---|---|
 | I1 | Invite leaking through server logs, `Referer` or analytics | Secrets live only in the URL **fragment** (never sent to servers) and in POST bodies [V]. `Referrer-Policy: no-referrer` [V]. Never logged. | Built |
 | I2 | Room enumeration from error differences | Unknown room and wrong secret give the same `404 unavailable` and do the same hashing work [V]. Only a correct room ID of an *ended* room gets `410`. | Built |
-| I3 | Secret theft by XSS | CSP today allows `'unsafe-inline'` scripts [V `next.config.ts`]. **Gap.** Move to a nonce-based CSP, keep dependencies minimal. Host secret lives in `sessionStorage` (cleared when the tab closes). | Step 2 |
+| I3 | Secret theft by XSS | Per-request nonce CSP with `'strict-dynamic'`, no `'unsafe-inline'` scripts [V `src/proxy.ts`; browser test confirms an injected `onerror=` handler is blocked]. Styles keep `'unsafe-inline'` (style attributes cannot take nonces). Host secret lives in `sessionStorage` (cleared when the tab closes). | Built |
 | I4 | LiveKit sees media | DTLS-SRTP protects media in transit only. LiveKit Cloud can technically access media on its servers. UI and docs say "encrypted in transit", **never "end-to-end"**. | Later (Phase 9 E2EE) |
 | I5 | Display names visible to LiveKit Cloud | Names travel in the token `name` field, so LiveKit Cloud stores them in its session analytics [A: exact fields and retention, see `DATA_RETENTION.md`]. Option: send names only inside the room (data messages, later E2EE) instead of the token. | Decision D10 |
 | I6 | Server secrets reaching the browser | `server-only` import on every server module [V]; no `NEXT_PUBLIC_` secrets; `.env*` git-ignored [V]; CI secret scan. Repo is public, so any leaked secret must be rotated at once. | Built / CI in Step 2 |
-| I7 | Raw IPs kept in Redis | Rate-limit keys use a keyed hash (HMAC) of the IP, not the IP, with keys that expire with the window. | Step 2 |
+| I7 | Raw IPs kept in Redis | Rate-limit keys use an HMAC of the IP, not the IP, and expire with their window [V `rate-limit.ts`]. | Built |
 
 ### Denial of service and quota abuse
 
 | # | Threat | Control | Status |
 |---|---|---|---|
-| D1 | Script creates thousands of rooms | Per-IP limit **and** a global hourly cap on room creation, both in Redis so they hold across all Vercel instances (see SECURITY.md §4). | Step 2 |
-| D2 | Bots join rooms to burn LiveKit minutes | Per-IP join limit, per-room participant caps (12 / 100), 4-hour hard lifetime, 2-min empty timeout [V]. Global concurrent-room cap. | Partly built; global caps Step 2 |
-| D3 | Brute-forcing invite secrets | 256-bit secrets make guessing hopeless; rate limit per IP on join attempts, plus a per-room failed-attempt counter. | Step 2 |
+| D1 | Script creates thousands of rooms | Per-IP limit **and** a global hourly cap, both in Redis so they hold across all Vercel instances, plus at most 50 live rooms (counted on LiveKit) [V]. | Built |
+| D2 | Bots join rooms to burn LiveKit minutes | Per-IP join limit, per-room participant caps (12 / 100), 4-hour hard lifetime, room closes 2 min after the last person leaves, 50 live rooms at most [V]. | Built |
+| D3 | Brute-forcing invite secrets | 256-bit secrets make guessing hopeless; 10 failed joins per IP per 10 min, then 429 [V]. A per-room failure counter was **rejected**: an attacker could use it to lock real guests out of a room. | Built |
 | D4 | Burning Upstash's 500K commands/month | Each request uses a fixed, small number of commands (counted in SECURITY.md §4). Waiting-room polling is bounded. An alarm at 70% usage. | Step 2 / Phase 5 |
 | D5 | Distributed bots (many IPs) | Per-IP limits do not stop them. Global caps keep the damage bounded. A bot challenge (e.g. Cloudflare Turnstile, free) is the next step if abuse is seen. | Decision D11 |
 
@@ -98,7 +98,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 | # | Threat | Control | Status |
 |---|---|---|---|
 | E1 | Removed participant rejoins with the same link | **Gap today**: the invite is reusable. Fix: host can rotate the invite (old link dies) and turn on host approval. | Phase 5 |
-| E2 | Removed participant rejoins with their still-valid token | Join tokens currently last 10 min [V `livekit.ts`]. Shorten to 2 min [A: LiveKit refreshes the token of a connected client, verified in Step 2]; removed identities are recorded in Redis so the join route refuses them. | Step 2 |
+| E2 | Removed participant rejoins with their still-valid token | LiveKit cannot revoke a token, and a token is used directly against LiveKit, so a server-side "removed" list would not help. Join tokens now last **2 minutes** [V test]; connected clients keep working because LiveKit refreshes their token [A: to be observed in a call longer than 2 min, Step 3]. Residual: a removed person may reconnect with a refreshed token for a short time [A, measured in Phase 5]. | Built (residual open) |
 | E3 | Client calling LiveKit admin APIs directly | No client gets `roomAdmin` [V]. Host actions go through our routes, which check the host secret. | Built |
 | E4 | Old link working after the room ended | Room record deleted, tombstone kept 24 h, LiveKit room deleted [V]. Tokens for that room cannot reach a deleted room. | Built |
 

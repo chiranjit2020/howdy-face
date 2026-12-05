@@ -5,8 +5,10 @@ import { store, type EphemeralStore, type RoomRecord } from "./store";
 
 export const ROOM_MAX_LIFETIME_MS = 4 * 60 * 60 * 1000;
 export const MAX_PARTICIPANTS: Record<RoomMode, number> = { meeting: 12, broadcast: 100 };
+/** Rooms open at once across the whole service: protects the free LiveKit quota. */
+export const MAX_LIVE_ROOMS = 50;
 
-export function createRoom(mode: RoomMode, s: EphemeralStore = store(), now = Date.now()) {
+export async function createRoom(mode: RoomMode, s: EphemeralStore = store(), now = Date.now()) {
   const roomId = newRoomId();
   const inviteSecret = newSecret();
   const hostSecret = newSecret();
@@ -18,7 +20,7 @@ export function createRoom(mode: RoomMode, s: EphemeralStore = store(), now = Da
     createdAt: now,
     expiresAt: now + ROOM_MAX_LIFETIME_MS,
   };
-  s.put(record);
+  await s.put(record);
   return { roomId, inviteSecret, hostSecret, expiresAt: record.expiresAt };
 }
 
@@ -30,9 +32,9 @@ export type JoinDecision =
  * Decides whether a presented secret admits the caller. Unknown rooms and wrong
  * secrets give the same "unavailable" answer so rooms cannot be enumerated.
  */
-export function authorizeJoin(roomId: string, secret: string, s: EphemeralStore = store()): JoinDecision {
-  const room = s.get(roomId);
-  if (!room) return { ok: false, reason: s.isEnded(roomId) ? "ended" : "unavailable" };
+export async function authorizeJoin(roomId: string, secret: string, s: EphemeralStore = store()): Promise<JoinDecision> {
+  const room = await s.get(roomId);
+  if (!room) return { ok: false, reason: (await s.isEnded(roomId)) ? "ended" : "unavailable" };
   // Check both hashes regardless of the first result to keep timing uniform.
   const isHost = secretMatches(secret, room.hostKeyHash);
   const isGuest = secretMatches(secret, room.inviteHash);
@@ -40,14 +42,13 @@ export function authorizeJoin(roomId: string, secret: string, s: EphemeralStore 
   return { ok: true, room, isHost, identity: newIdentity(isHost ? "host" : "p") };
 }
 
-export function authorizeHost(roomId: string, hostSecret: string, s: EphemeralStore = store()): RoomRecord | null {
-  const room = s.get(roomId);
+export async function authorizeHost(roomId: string, hostSecret: string, s: EphemeralStore = store()): Promise<RoomRecord | null> {
+  const room = await s.get(roomId);
   return room && secretMatches(hostSecret, room.hostKeyHash) ? room : null;
 }
 
-export function endRoom(roomId: string, s: EphemeralStore = store()) {
-  s.delete(roomId);
-  s.markEnded(roomId);
+export async function endRoom(roomId: string, s: EphemeralStore = store()) {
+  await s.end(roomId);
 }
 
 export type { Role };

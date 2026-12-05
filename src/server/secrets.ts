@@ -7,10 +7,12 @@ export const newRoomId = () => randomBytes(16).toString("base64url");
 export const newSecret = () => randomBytes(32).toString("base64url");
 export const newIdentity = (prefix: string) => `${prefix}_${randomBytes(9).toString("base64url")}`;
 
-export const hashSecret = (secret: string) => createHash("sha256").update(secret).digest();
+/** SHA-256, hex. A slow KDF is not needed: the secrets are 256-bit random, not passwords. */
+export const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
-/** Constant-time comparison of a presented secret against a stored hash. */
-export function secretMatches(secret: string, storedHash: Buffer): boolean {
-  const presented = hashSecret(secret);
-  return presented.length === storedHash.length && timingSafeEqual(presented, storedHash);
+/** Constant-time comparison of a presented secret against a stored hex hash. */
+export function secretMatches(secret: string, storedHash: string): boolean {
+  const presented = Buffer.from(hashSecret(secret), "hex");
+  const stored = Buffer.from(storedHash, "hex");
+  return presented.length === stored.length && timingSafeEqual(presented, stored);
 }

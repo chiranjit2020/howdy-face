@@ -13,11 +13,10 @@ Stored in Upstash Redis (Mumbai). Every key has a TTL, so nothing outlives its p
 
 | Data | Contents | Personal? | Deleted when |
 |---|---|---|---|
-| Room record `room:{id}` | Random room ID, mode, admission setting, SHA-256 of the invite and host secrets, timestamps | No | Host ends the room, LiveKit reports the room finished (webhook), or at most **4 h** after creation (TTL) |
-| Ended marker `ended:{id}` | Only the room ID, so old links show "ended" | No | **24 h** TTL |
-| Removed identities `room:{id}:removed` | Random server-made identities | No | With the room (TTL) |
+| Room record `hf:room:{id}` | Random room ID, mode, admission setting, SHA-256 of the invite and host secrets, timestamps | No | Host ends the room, LiveKit reports the room finished (webhook), or at most **4 h** after creation (TTL) |
+| Ended marker `hf:ended:{id}` | Only the room ID, so old links show "ended" | No | **24 h** TTL |
 | Pending join request (Phase 5) | Display name, random request ID, hash of its secret | **Yes** (a name the person typed) | Admitted, rejected, cancelled, or **2 min** TTL |
-| Rate-limit counters `rl:*` | HMAC of the IP address (not the IP), a count | Pseudonymous | End of the window (**1 min – 1 h**) |
+| Rate-limit counters `hf:rl:*` | HMAC of the IP address (not the IP), a count | Pseudonymous | End of the window (**1 min – 1 h**) |
 
 Display names otherwise exist only inside the live call (LiveKit) and in the browsers of the people in it.
 
@@ -36,7 +35,7 @@ Display names otherwise exist only inside the live call (LiveKit) and in the bro
 Cleanup never depends on a browser behaving well:
 
 1. **Host ends the room** → LiveKit room deleted, everyone disconnected, Redis room key deleted, ended marker written.
-2. **Everyone leaves** → LiveKit closes the room after **2 min** empty and sends `room_finished` → our webhook deletes the Redis keys.
+2. **Everyone leaves** → LiveKit closes the room **2 min** after the last person leaves (or after 10 min if nobody ever joined) and sends `room_finished` → our webhook deletes the Redis keys.
 3. **Webhook lost, server crashed, anything else** → Redis TTLs delete everything within **4 h** at most, and LiveKit's empty timeout still closes the room.
 4. Tokens are only valid for joining for 2 minutes, so nobody can join after the room is gone.
 

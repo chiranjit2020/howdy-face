@@ -24,8 +24,9 @@ export function Landing() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode }),
       });
-      if (res.status === 429) throw new Error("Too many rooms created. Wait a minute and try again.");
-      if (!res.ok) throw new Error("Could not create a room. Is the media server running?");
+      if (res.status === 429) throw new Error("You've created a lot of rooms. Try again in a while.");
+      if (res.status === 503) throw new Error("HowdyFace is busy right now. Try again in a few minutes.");
+      if (!res.ok) throw new Error("Couldn't create a room. Try again.");
       const data = (await res.json()) as { roomId: string; inviteSecret: string; hostSecret: string };
       router.push(`/r/${data.roomId}#h=${data.hostSecret}&i=${data.inviteSecret}&m=${mode === "broadcast" ? "b" : "m"}`);
     } catch (e) {

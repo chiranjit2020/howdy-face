@@ -20,10 +20,10 @@ Email the maintainer (address to be published on the site with the Terms, decisi
 |---|---|---|---|
 | `LIVEKIT_API_SECRET`, `LIVEKIT_API_KEY` | Vercel env (server-only), local `.env.cloud.local` | Server code only | Until rotated |
 | `UPSTASH_REDIS_REST_TOKEN` | Same | Server code only | Until rotated |
-| `RATE_LIMIT_HMAC_KEY` (Step 2) | Same | Server code only | Until rotated (rotating resets counters, harmless) |
+| `RATE_LIMIT_HMAC_KEY` | Same | Server code only | Until rotated (rotating resets counters, harmless) |
 | Invite secret (256-bit) | URL fragment `#i=…`, POST body; server stores SHA-256 only | Everyone invited | Until rotated or the room ends |
 | Host secret (256-bit) | Creator's `sessionStorage`, private host link `#h=…`; server stores SHA-256 only | Host only | Until the room ends |
-| LiveKit join token (JWT) | Browser memory | That participant | 2 minutes to join (Step 2; 10 min today), refreshed by LiveKit while connected |
+| LiveKit join token (JWT) | Browser memory | That participant | 2 minutes to join, refreshed by LiveKit while connected |
 
 Rules:
 - Never put a secret in a `NEXT_PUBLIC_` variable, a query string, a log line, an error message or a commit.
@@ -40,25 +40,27 @@ Rules:
 5. Every request body is a strict zod schema; unknown fields are rejected.
 6. State-changing routes require `Origin` equal to `Host` and `Content-Type: application/json`. No cookies are used.
 
-## 4. Rate limits (Step 2: shared in Redis across all Vercel instances)
+## 4. Rate limits (shared in Redis across all Vercel instances; `src/server/rate-limit.ts`)
 
-Per-IP limits key on an HMAC of the IP (the raw IP is never stored). Fixed windows, one `INCR` plus one `EXPIRE` on the first hit.
+Per-IP limits key on an HMAC of the IP (the raw IP is never stored). Fixed windows: one atomic `EVAL` (INCR, and set the expiry on the first hit).
 
 | Action | Per IP | Global | Redis commands per request |
 |---|---|---|---|
-| Create room | 10 / hour | 300 / hour, 50 live rooms at once | ~6 (2 limit + store + live count) |
-| Join attempt | 30 / 10 min | — | ~4 |
-| Failed join (wrong secret) | 10 / 10 min, then 429 | Per room: 50 / hour | +2 |
-| Host action | 60 / min | — | ~3 |
+| Create room | 10 / hour | 300 / hour; 50 live rooms at once (counted on LiveKit, no Redis cost) | 3 |
+| Join attempt | 30 / 10 min | — | 4 (failed-join check, limit, room read, ended check on miss) |
+| Failed join (wrong secret) | 10 / 10 min, then 429 for all joins from that IP | — (a per-room counter would let attackers lock out real guests) | +1 |
+| Host action | 60 / min | — | 2–3 |
+| LiveKit webhook (`room_finished`) | — (signed) | — | 1 pipeline |
 | Waiting-room poll (Phase 5) | 1 every 3 s, max 2 min | — | ~2 |
 
-Budget check: 500K commands/month ≈ 16K/day ≈ 2,700 room creations or 4,000 joins a day before the free tier runs out. An alert fires at 70%.
+Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 joins a day before the free tier runs out. Alert at 70% (set up in Step 3).
 
 ## 5. HTTP security headers
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; scripts with a per-request **nonce** (Step 2, removing `'unsafe-inline'`); `connect-src 'self' wss://howdy-face-*.livekit.cloud https://*.livekit.cloud`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'` |
+| `Content-Security-Policy` (pages, `src/proxy.ts`) | `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'` (fresh per request); `style-src 'self' 'unsafe-inline'`; `connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud`; `object-src 'none'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'` |
+| `Content-Security-Policy` (API) | `default-src 'none'; frame-ancestors 'none'` |
 | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (Vercel serves HTTPS only) |
 | `Referrer-Policy` | `no-referrer` |
 | `Permissions-Policy` | `camera=(self), microphone=(self), display-capture=(self), geolocation=()` |
