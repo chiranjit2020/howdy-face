@@ -14,3 +14,6 @@ next-env.d.ts
 # test output
 playwright-report/
 test-results/
+
+# Vercel CLI link (project id, no secrets)
+.vercel/
