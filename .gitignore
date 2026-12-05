@@ -17,3 +17,6 @@ test-results/
 
 # Vercel CLI link (project id, no secrets)
 .vercel/
+
+# written by `next dev` on its own; not project code
+AGENTS.md
