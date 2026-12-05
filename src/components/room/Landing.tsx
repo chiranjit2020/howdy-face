@@ -54,7 +54,7 @@ export function Landing() {
           <p className="w-fit rounded-full bg-sky-deep px-3.5 py-1.5 text-sm font-medium">Video calls from Howdy</p>
 
           <h1 className="mt-6 font-display text-[2.75rem] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-6xl">
-            Face to face,
+            <span className="whitespace-nowrap">Face-to-face,</span>
             <br />
             <span className="font-serif font-medium italic">then gone.</span>
           </h1>
