@@ -1,0 +1,12 @@
+# Never upload local secrets or local-only files when deploying with the Vercel CLI.
+.env
+.env.*
+!.env.example
+.lan/
+.vercel/
+node_modules/
+.next/
+coverage/
+playwright-report/
+test-results/
+bin/

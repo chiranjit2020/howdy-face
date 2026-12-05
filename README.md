@@ -35,7 +35,15 @@ npm run build && npm run start:cloud   # production build on http://localhost:30
 npm run test:e2e:cloud   # two real browsers in a call through LiveKit Cloud
 ```
 
-`localhost` counts as a secure page, so camera and microphone work without a certificate. Other devices need the deployed site (Step 3).
+`localhost` counts as a secure page, so camera and microphone work without a certificate.
+
+## Production
+
+Live at **https://face.chiranjitkarmakar.com** (Vercel, region `bom1`; Cloudflare DNS-only CNAME). Merging to `main` deploys it. Server keys live only in Vercel's Production environment; preview deployments get none.
+
+```bash
+npm run test:e2e:prod    # the same browser tests against the live site
+```
 
 ## What works
 
