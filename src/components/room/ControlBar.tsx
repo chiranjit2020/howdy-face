@@ -1,9 +1,9 @@
 "use client";
 
 import { useLocalParticipant, useRoomContext } from "@livekit/components-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CamIcon, CamOffIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, ScreenIcon } from "@/components/ui/icons";
+import { CamIcon, CamOffIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, ScreenIcon } from "@/components/ui/icons";
 import type { Role } from "@/lib/validation";
 
 interface Props {
@@ -11,15 +11,27 @@ interface Props {
   role: Role;
   hostSecret?: string;
   onNotice: (msg: string) => void;
+  onShare: () => Promise<void>;
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
 }
 
-export function ControlBar({ roomId, role, hostSecret, onNotice }: Props) {
+type Kind = "mic" | "cam" | "screen";
+
+export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOpen, setMenuOpen }: Props) {
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+  // Optimistic state: a toggle flips the instant it is pressed and only flips back if the device refuses.
+  const [pending, setPending] = useState<Partial<Record<Kind, boolean>>>({});
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
   const [caps, setCaps] = useState({ screen: false, fullscreen: false });
+  const menuRef = useRef<HTMLDivElement>(null);
   const publishes = role !== "viewer";
+
+  const micOn = pending.mic ?? isMicrophoneEnabled;
+  const camOn = pending.cam ?? isCameraEnabled;
+  const screenOn = pending.screen ?? isScreenShareEnabled;
 
   useEffect(() => {
     // Feature detection after mount (iOS Safari has no getDisplayMedia or element fullscreen).
@@ -30,33 +42,41 @@ export function ControlBar({ roomId, role, hostSecret, onNotice }: Props) {
     });
   }, []);
 
-  async function toggle(kind: "mic" | "cam" | "screen") {
+  // Close the menu on an outside tap or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: PointerEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirmEnd(false);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [menuOpen, setMenuOpen]);
+
+  async function toggle(kind: Kind) {
+    const next = !(kind === "mic" ? micOn : kind === "cam" ? camOn : screenOn);
+    setPending((p) => ({ ...p, [kind]: next }));
     try {
-      if (kind === "mic") await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
-      if (kind === "cam") await localParticipant.setCameraEnabled(!isCameraEnabled);
-      if (kind === "screen") await localParticipant.setScreenShareEnabled(!isScreenShareEnabled, { audio: true });
+      if (kind === "mic") await localParticipant.setMicrophoneEnabled(next);
+      if (kind === "cam") await localParticipant.setCameraEnabled(next);
+      if (kind === "screen") await localParticipant.setScreenShareEnabled(next, { audio: true });
     } catch (e) {
       const name = (e as Error).name;
-      if (kind === "screen" && name === "NotAllowedError") return; // user cancelled the picker
-      onNotice(
-        name === "NotAllowedError"
-          ? "Permission blocked. Allow it in your browser's site settings."
-          : `Couldn't ${kind === "screen" ? "share your screen" : `turn the ${kind === "mic" ? "microphone" : "camera"} on`}.`,
-      );
-    }
-  }
-
-  async function share() {
-    const url = window.location.href; // the address bar only ever holds the guest invite
-    try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
-        await navigator.share({ title: "Join my Howdy Face room", url });
-        return;
+      if (!(kind === "screen" && name === "NotAllowedError")) {
+        onNotice(
+          name === "NotAllowedError"
+            ? "Permission blocked. Allow it in your browser's site settings"
+            : `Couldn't ${kind === "screen" ? "share your screen" : `turn the ${kind === "mic" ? "microphone" : "camera"} on`}`,
+        );
       }
-      await navigator.clipboard.writeText(url);
-      onNotice("Invite link copied");
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") onNotice("Couldn't copy. Copy the address bar instead.");
+    } finally {
+      setPending((p) => ({ ...p, [kind]: undefined }));
     }
   }
 
@@ -65,7 +85,7 @@ export function ControlBar({ roomId, role, hostSecret, onNotice }: Props) {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
     } catch {
-      onNotice("Full screen isn't available here.");
+      onNotice("Full screen isn't available here");
     }
   }
 
@@ -80,77 +100,107 @@ export function ControlBar({ roomId, role, hostSecret, onNotice }: Props) {
     if (!res?.ok) {
       setEnding(false);
       setConfirmEnd(false);
-      onNotice("Couldn't end the room. Try again.");
+      onNotice("Couldn't end the call. Try again");
     }
     // On success LiveKit disconnects everyone with ROOM_DELETED, which shows the ended screen.
   }
 
+  const run = (fn: () => unknown) => () => {
+    setMenuOpen(false);
+    void fn();
+  };
+
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-3 pt-10"
-      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))", background: "linear-gradient(transparent, rgb(0 0 0 / .6))" }}
+      className="absolute inset-x-0 bottom-0 z-20 flex justify-center px-4"
+      style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
     >
-      {confirmEnd && (
-        <div role="dialog" aria-label="End room for everyone?" className="flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-surface-2 p-3 text-sm font-semibold shadow-xl">
-          <span>End the room for everyone?</span>
-          <Button variant="danger" onClick={endForAll} disabled={ending}>
-            {ending ? "Ending…" : "End for all"}
-          </Button>
-          <Button variant="secondary" onClick={() => setConfirmEnd(false)} disabled={ending}>
-            Cancel
-          </Button>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-        {publishes && (
-          <>
-            <Button
-              round
-              variant={isMicrophoneEnabled ? "secondary" : "danger"}
-              aria-label={isMicrophoneEnabled ? "Mute microphone" : "Unmute microphone"}
-              onClick={() => toggle("mic")}
-            >
-              {isMicrophoneEnabled ? <MicIcon /> : <MicOffIcon />}
-            </Button>
-            <Button
-              round
-              variant={isCameraEnabled ? "secondary" : "danger"}
-              aria-label={isCameraEnabled ? "Turn camera off" : "Turn camera on"}
-              onClick={() => toggle("cam")}
-            >
-              {isCameraEnabled ? <CamIcon /> : <CamOffIcon />}
-            </Button>
-            {caps.screen && (
+      <div ref={menuRef} className="relative">
+        {menuOpen && (
+          <div role="menu" className="glass appear absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-[20px] p-1.5 text-sm font-medium text-text">
+            {confirmEnd ? (
+              <div className="flex flex-col gap-2 p-2">
+                <p className="px-1 pb-1">End the call for everyone?</p>
+                <Button variant="danger" className="h-10" onClick={() => void endForAll()} aria-busy={ending}>
+                  End for everyone
+                </Button>
+                <Button variant="secondary" className="h-10" onClick={() => setConfirmEnd(false)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <>
+                <MenuItem icon={<LinkIcon className="size-5" />} label="Invite people" onClick={run(onShare)} />
+                {publishes && caps.screen && (
+                  <MenuItem icon={<ScreenIcon className="size-5" />} label={screenOn ? "Stop sharing screen" : "Share screen"} onClick={run(() => toggle("screen"))} />
+                )}
+                {caps.fullscreen && <MenuItem icon={<ExpandIcon className="size-5" />} label="Full screen" onClick={run(toggleFullscreen)} />}
+                {role === "host" && (
+                  <>
+                    <div className="mx-3 my-1 h-px bg-line" />
+                    <MenuItem icon={<PowerIcon className="size-5" />} label="End call for everyone" danger onClick={() => setConfirmEnd(true)} />
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="glass flex items-center gap-1 rounded-full p-1.5">
+          {publishes && (
+            <>
               <Button
                 round
-                variant="secondary"
-                aria-pressed={isScreenShareEnabled}
-                aria-label={isScreenShareEnabled ? "Stop sharing screen" : "Share screen"}
-                onClick={() => toggle("screen")}
+                variant="ghost"
+                className={`${micOn ? "" : "!text-danger"}`}
+                aria-label={micOn ? "Mute microphone" : "Unmute microphone"}
+                onClick={() => void toggle("mic")}
               >
-                <ScreenIcon />
+                {micOn ? <MicIcon /> : <MicOffIcon />}
               </Button>
-            )}
-          </>
-        )}
-        <Button round variant="secondary" aria-label="Share invite link" onClick={share}>
-          <LinkIcon />
-        </Button>
-        {caps.fullscreen && (
-          <Button round variant="secondary" aria-label="Toggle full screen" onClick={toggleFullscreen}>
-            <ExpandIcon />
+              <Button
+                round
+                variant="ghost"
+                className={`${camOn ? "" : "!text-danger"}`}
+                aria-label={camOn ? "Turn camera off" : "Turn camera on"}
+                onClick={() => void toggle("cam")}
+              >
+                {camOn ? <CamIcon /> : <CamOffIcon />}
+              </Button>
+            </>
+          )}
+          <Button
+            round
+            variant="ghost"
+            aria-label="More"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setMenuOpen(!menuOpen);
+              setConfirmEnd(false);
+            }}
+          >
+            <MoreIcon />
           </Button>
-        )}
-        <Button variant="secondary" className="h-[3.25rem] rounded-full px-4" aria-label="Leave call" onClick={() => room.disconnect()}>
-          <LeaveIcon />
-          <span className="hidden sm:inline">Leave</span>
-        </Button>
-        {role === "host" && (
-          <Button variant="danger" className="h-[3.25rem] rounded-full px-4" onClick={() => setConfirmEnd(true)}>
-            End
+          <Button round variant="danger" className="ml-1" aria-label="Leave call" onClick={() => void room.disconnect()}>
+            <LeaveIcon />
           </Button>
-        )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function MenuItem({ icon, label, onClick, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={`flex h-11 w-full items-center gap-3 rounded-[14px] px-3 text-left transition-colors duration-100 hover:bg-white/80 active:bg-white ${danger ? "text-danger" : ""}`}
+    >
+      {icon}
+      {label}
+    </button>
   );
 }

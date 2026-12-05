@@ -1,31 +1,72 @@
-// Inline SVG icons (no icon package). All are decorative: buttons carry aria-labels.
+// Inline SVG icons (no icon package): 1.5px strokes, thin but clear, in the style of Howdy's Phosphor icons.
+// All are decorative: buttons carry aria-labels.
 type P = { className?: string };
-const base = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+const base = {
+  width: 22,
+  height: 22,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.5,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
 
 export const MicIcon = ({ className }: P) => (
-  <svg {...base} className={className}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v4" /></svg>
+  <svg {...base} className={className}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
 );
 export const MicOffIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M3 3l18 18M9 9v1a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8M19 10a7 7 0 0 1-1.1 3.8M5 10a7 7 0 0 0 11.2 5.6M12 17v4" /></svg>
+  <svg {...base} className={className}><path d="M4 4l16 16M9 9v2a3 3 0 0 0 4.8 2.4M15 10.5V6a3 3 0 0 0-5.6-1.5M18.5 11a6.5 6.5 0 0 1-.9 3.3M5.5 11a6.5 6.5 0 0 0 10.3 5.3M12 17.5V21" /></svg>
 );
 export const CamIcon = ({ className }: P) => (
-  <svg {...base} className={className}><rect x="2" y="6" width="14" height="12" rx="2" /><path d="M16 10l6-3v10l-6-3z" /></svg>
+  <svg {...base} className={className}><rect x="2.75" y="6.5" width="13" height="11" rx="2.5" /><path d="M15.75 10.5l5.5-3v9l-5.5-3" /></svg>
 );
 export const CamOffIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M3 3l18 18M16 16H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2M10 6h4a2 2 0 0 1 2 2v4l6-3v8" /></svg>
+  <svg {...base} className={className}><path d="M4 4l16 16M15.75 15.5v-.5M15.75 10.5l5.5-3v9l-2.2-1.2M10 6.5h3.25a2.5 2.5 0 0 1 2.5 2.5v1.5M6 6.6A2.5 2.5 0 0 0 2.75 9v6a2.5 2.5 0 0 0 2.5 2.5h8a2.5 2.5 0 0 0 2-1" /></svg>
 );
 export const ScreenIcon = ({ className }: P) => (
-  <svg {...base} className={className}><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6" /></svg>
+  <svg {...base} className={className}><rect x="2.75" y="4" width="18.5" height="12.5" rx="2" /><path d="M8.5 20h7M12 16.5V20M9.5 10.5L12 8l2.5 2.5M12 8v5" /></svg>
 );
 export const LinkIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" /></svg>
+  <svg {...base} className={className}><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></svg>
 );
 export const ExpandIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+  <svg {...base} className={className}><path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15" /></svg>
 );
 export const LeaveIcon = ({ className }: P) => (
-  <svg {...base} className={className}><path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3-1.5v-2.5a10 10 0 0 0-7 0V16l-3 1.5z" /></svg>
+  <svg {...base} className={className}><path d="M3.2 14.6c4.8-4.8 12.8-4.8 17.6 0l-2.3 2.3-3.2-1.3v-2.7a9.5 9.5 0 0 0-6.6 0v2.7l-3.2 1.3z" /></svg>
 );
 export const UsersIcon = ({ className }: P) => (
-  <svg {...base} className={className}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></svg>
+  <svg {...base} className={className}><circle cx="9" cy="8.5" r="3.25" /><path d="M3 19.5a6 6 0 0 1 12 0M15.5 5.4a3.25 3.25 0 0 1 0 6.2M17.5 13.9a6 6 0 0 1 3.5 5.6" /></svg>
+);
+export const MoreIcon = ({ className }: P) => (
+  <svg {...base} className={className}><circle cx="5.5" cy="12" r="0.9" fill="currentColor" /><circle cx="12" cy="12" r="0.9" fill="currentColor" /><circle cx="18.5" cy="12" r="0.9" fill="currentColor" /></svg>
+);
+export const ArrowIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+);
+export const CheckIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+);
+export const PowerIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M12 3.5v8M7 6.3a7.5 7.5 0 1 0 10 0" /></svg>
+);
+export const NoAccountIcon = ({ className }: P) => (
+  <svg {...base} className={className}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20a7 7 0 0 1 10.5-6M4 4l16 16" /></svg>
+);
+export const NoRecordIcon = ({ className }: P) => (
+  <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3" /><path d="M6 6l12 12" /></svg>
+);
+export const ClockIcon = ({ className }: P) => (
+  <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+);
+
+/** Howdy's three sparks (from the logo): shown beside whoever is speaking. */
+export const Sparks = ({ className }: P) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" aria-hidden className={`sparks ${className ?? ""}`}>
+    <path d="M7 11.5L5.5 3" />
+    <path d="M12.5 12.5l5-6.5" />
+    <path d="M15 18l6.5-3.5" />
+  </svg>
 );

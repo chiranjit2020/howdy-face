@@ -8,17 +8,20 @@ import {
   useConnectionState,
   useLocalParticipant,
   useParticipants,
+  useRoomContext,
   useTracks,
 } from "@livekit/components-react";
-import { ConnectionQuality, ConnectionState, DisconnectReason, Track, VideoPresets, type Participant, type RoomOptions } from "livekit-client";
-import { useEffect, useState } from "react";
+import { ConnectionQuality, ConnectionState, DisconnectReason, Track, type Participant, type Room } from "livekit-client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { LinkIcon, UsersIcon } from "@/components/ui/icons";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
 import { VideoStage } from "./VideoStage";
 
 interface Props {
+  room: Room;
   roomId: string;
   token: string;
   serverUrl: string;
@@ -29,37 +32,20 @@ interface Props {
   onDisconnected: (reason?: DisconnectReason) => void;
 }
 
-const roomOptions: RoomOptions = {
-  // Subscribe only to visible tiles, at the size they are rendered.
-  adaptiveStream: true,
-  // Stop encoding simulcast layers that no subscriber is using.
-  dynacast: true,
-  videoCaptureDefaults: { resolution: VideoPresets.h720.resolution, facingMode: "user" },
-  audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  publishDefaults: {
-    simulcast: true,
-    videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
-    // Keep audio intelligible first: Opus with DTX and RED for loss resilience.
-    dtx: true,
-    red: true,
-  },
-};
-
-export function CallView({ roomId, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
-  const publishes = role !== "viewer";
-
+export function CallView({ room, roomId, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
   return (
     <LiveKitRoom
+      room={room}
       serverUrl={serverUrl}
       token={token}
       connect
-      audio={publishes && choice.mic}
-      video={publishes && choice.cam}
-      options={roomOptions}
+      // Devices are not reopened: the join page's own tracks are published below.
+      audio={false}
+      video={false}
       onDisconnected={onDisconnected}
-      className="call-shell relative flex flex-col bg-black"
+      className="call-shell relative flex flex-col bg-page"
     >
-      <CallInner roomId={roomId} role={role} mode={mode} hostSecret={hostSecret} />
+      <CallInner roomId={roomId} role={role} mode={mode} choice={choice} hostSecret={hostSecret} />
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
@@ -73,14 +59,17 @@ function roleOf(p: Participant): Role | undefined {
   }
 }
 
-function CallInner({ roomId, role, mode, hostSecret }: { roomId: string; role: Role; mode: RoomMode; hostSecret?: string }) {
+function CallInner({ roomId, role, mode, choice, hostSecret }: { roomId: string; role: Role; mode: RoomMode; choice: JoinChoice; hostSecret?: string }) {
   const connection = useConnectionState();
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
   const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
   const { canPlayAudio, startAudio } = useAudioPlayback();
   const [notice, setNotice] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const idle = useIdle(3000);
   useWakeLock();
+  usePublishPreview(choice, role !== "viewer", setNotice);
 
   const tracks = useTracks(
     [
@@ -91,6 +80,30 @@ function CallInner({ roomId, role, mode, hostSecret }: { roomId: string; role: R
   );
   // In a broadcast only the host appears on stage; viewers are counted, not shown.
   const visible = mode === "broadcast" ? tracks.filter((t) => roleOf(t.participant) === "host") : tracks;
+  const connected = connection === ConnectionState.Connected;
+  const alone = connected && participants.length <= 1;
+  // Controls step aside when nobody touches the screen, so the call is just faces.
+  const controlsHidden = idle && !alone && !menuOpen;
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const share = useCallback(async () => {
+    const url = window.location.href; // the address bar only ever holds the guest invite
+    try {
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ title: "Join my HowdyFace call", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setNotice("Invite link copied");
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setNotice("Couldn't copy. Copy the address bar instead");
+    }
+  }, []);
 
   async function removeParticipant(identity: string) {
     if (!hostSecret) return;
@@ -99,69 +112,142 @@ function CallInner({ roomId, role, mode, hostSecret }: { roomId: string; role: R
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ hostSecret }),
     });
-    if (!res.ok) setNotice("Couldn't remove that participant.");
+    if (!res.ok) setNotice("Couldn't remove that person");
   }
 
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(t);
-  }, [notice]);
+  const status =
+    connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting
+      ? "Reconnecting"
+      : !connected
+        ? "Connecting"
+        : quality === ConnectionQuality.Poor
+          ? "Weak connection"
+          : null;
+
+  const fade = `transition-[opacity,transform] duration-200 ease-[var(--ease-out)] ${controlsHidden ? "pointer-events-none opacity-0" : "opacity-100"}`;
 
   return (
     <>
-      <header
-        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 pb-6 text-sm font-medium"
-        style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", background: "linear-gradient(rgb(0 0 0 / .55), transparent)" }}
-      >
-        <span className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className={`size-2.5 rounded-full ${connection === ConnectionState.Connected ? (quality === ConnectionQuality.Poor ? "bg-amber-400" : "bg-emerald-400") : "bg-amber-400 animate-pulse"}`}
-          />
-          <span>
-            {connection === ConnectionState.Connected
-              ? quality === ConnectionQuality.Poor
-                ? "Weak connection"
-                : "Connected"
-              : connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting
-                ? "Reconnecting…"
-                : "Connecting…"}
-          </span>
-        </span>
-        <span className="flex items-center gap-2">
-          {role === "host" && <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-bold text-black">Host</span>}
-          <span>
-            {participants.length} {mode === "broadcast" ? "in room" : participants.length === 1 ? "person" : "people"}
-          </span>
-        </span>
-      </header>
-
       <VideoStage
         tracks={visible}
+        preview={connected ? null : choice.cam ? choice.stream : null}
+        previewName={choice.displayName}
         canRemove={role === "host"}
         isHost={(p) => roleOf(p) === "host"}
         onRemove={removeParticipant}
-        emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start…" : "Waiting for others to join. Share the invite link."}
+        emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start" : ""}
       />
 
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-4 ${fade}`}
+        style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
+      >
+        <span
+          data-connection={connected ? "connected" : "connecting"}
+          className="glass flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-text"
+        >
+          <span className={`size-2 rounded-full ${status ? "bg-sun-hover" : "bg-online"}`} aria-hidden />
+          {status ?? <span className="sr-only">Connected</span>}
+        </span>
+        {connected && (
+          <span className="glass flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium tabular-nums text-text" aria-label={`${participants.length} ${participants.length === 1 ? "person" : "people"}`}>
+            <UsersIcon className="size-[18px]" />
+            {participants.length}
+          </span>
+        )}
+      </div>
+
+      {alone && mode === "meeting" && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
+          <div className="glass appear pointer-events-auto flex flex-col items-center gap-3 rounded-[24px] px-6 py-5 text-center">
+            <p className="font-display text-lg font-semibold">You&apos;re the first one here</p>
+            <Button variant="primary" onClick={() => void share()}>
+              <LinkIcon className="size-5" />
+              Invite people
+            </Button>
+          </div>
+        </div>
+      )}
+
       {!canPlayAudio && (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/60">
-          <Button variant="primary" onClick={() => void startAudio()}>
-            Tap to enable sound
+        <div className="absolute inset-0 z-30 grid place-items-center bg-page/50 backdrop-blur-sm">
+          <Button variant="primary" className="h-12 px-6" onClick={() => void startAudio()}>
+            Tap to turn on sound
           </Button>
         </div>
       )}
 
       {notice && (
-        <div role="status" className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-lg bg-surface-2 px-4 py-2 text-sm">
+        <div role="status" className="glass appear absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-medium" style={{ marginTop: "env(safe-area-inset-top)" }}>
           {notice}
         </div>
       )}
 
-      <ControlBar roomId={roomId} role={role} hostSecret={hostSecret} onNotice={setNotice} />
+      <div className={fade}>
+        <ControlBar roomId={roomId} role={role} hostSecret={hostSecret} onNotice={setNotice} onShare={share} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {status ?? ""}
+      </span>
     </>
   );
+}
+
+/**
+ * Publishes the join page's camera and microphone once connected, so the picture never blinks and the
+ * browser never asks again. Tracks the person switched off there are stopped instead (camera light off).
+ */
+function usePublishPreview(choice: JoinChoice, publishes: boolean, onNotice: (m: string) => void) {
+  const room = useRoomContext();
+  const connection = useConnectionState();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || connection !== ConnectionState.Connected) return;
+    done.current = true;
+    const stream = choice.stream;
+    const video = stream?.getVideoTracks()[0];
+    const audio = stream?.getAudioTracks()[0];
+    if (!publishes) {
+      stream?.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    const lp = room.localParticipant;
+    (async () => {
+      try {
+        if (video && choice.cam) {
+          video.enabled = true;
+          await lp.publishTrack(video, { source: Track.Source.Camera });
+        } else video?.stop();
+        if (audio && choice.mic) {
+          audio.enabled = true;
+          await lp.publishTrack(audio, { source: Track.Source.Microphone });
+        } else audio?.stop();
+      } catch {
+        onNotice("Couldn't start your camera or microphone");
+      }
+    })();
+  }, [connection, room, choice, publishes, onNotice]);
+}
+
+/** True after `ms` without a touch, click, mouse move or key press. */
+function useIdle(ms: number) {
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(t);
+      t = setTimeout(() => setIdle(true), ms);
+    };
+    wake();
+    const events = ["pointerdown", "pointermove", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, wake, { passive: true }));
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [ms]);
+  return idle;
 }
 
 /** Keeps the screen awake during a call where the Screen Wake Lock API exists. */
