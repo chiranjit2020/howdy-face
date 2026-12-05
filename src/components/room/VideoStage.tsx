@@ -2,12 +2,16 @@
 
 import { isTrackReference, useIsMuted, useIsSpeaking, VideoTrack, type TrackReferenceOrPlaceholder } from "@livekit/components-react";
 import { Track, type Participant } from "livekit-client";
-import { useEffect, useState } from "react";
-import { MicOffIcon } from "@/components/ui/icons";
+import { useEffect, useRef, useState } from "react";
+import { MicOffIcon, Sparks } from "@/components/ui/icons";
 import { gridShape } from "./grid";
+import { initials, toneFor } from "./people";
 
 interface Props {
   tracks: TrackReferenceOrPlaceholder[];
+  /** Your own camera from the join page, shown full size until the call connects. */
+  preview: MediaStream | null;
+  previewName: string;
   canRemove: boolean;
   isHost: (p: Participant) => boolean;
   onRemove: (identity: string) => void;
@@ -16,28 +20,48 @@ interface Props {
 
 const key = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}:${t.source}`;
 
-export function VideoStage({ tracks, canRemove, isHost, onRemove, emptyText }: Props) {
+export function VideoStage({ tracks, preview, previewName, canRemove, isHost, onRemove, emptyText }: Props) {
   const portrait = usePortrait();
   const screen = tracks.find((t) => t.source === Track.Source.ScreenShare && isTrackReference(t));
   const cameras = tracks.filter((t) => t.source === Track.Source.Camera);
-  const onlyMe = cameras.length === 1 && cameras[0]?.participant.isLocal && !screen;
 
   const tile = (t: TrackReferenceOrPlaceholder, compact = false) => (
     <Tile
       key={key(t)}
       trackRef={t}
       compact={compact}
-      host={isHost(t.participant)}
       onRemove={canRemove && !t.participant.isLocal && !isHost(t.participant) ? () => onRemove(t.participant.identity) : undefined}
     />
   );
 
+  const shell = "flex min-h-0 flex-1 gap-2 p-2";
+  const pad = { paddingTop: "max(0.5rem, env(safe-area-inset-top))", paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" };
+
+  // While connecting, you already see yourself: the same camera, no blink.
+  if (cameras.length === 0 && !screen) {
+    return (
+      <div className={shell} style={pad}>
+        {preview ? (
+          <PreviewTile stream={preview} />
+        ) : (
+          <div className={`grid flex-1 place-items-center rounded-[20px] ${toneFor(previewName || "you")}`}>
+            {emptyText ? (
+              <p className="px-6 text-center font-medium text-text-2">{emptyText}</p>
+            ) : (
+              <Avatar name={previewName} compact={false} />
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (screen) {
     // Screen share takes the stage; cameras become a strip.
     return (
-      <div className={`flex min-h-0 flex-1 gap-1 p-1 ${portrait ? "flex-col" : "flex-row"}`}>
+      <div className={`${shell} ${portrait ? "flex-col" : "flex-row"}`} style={pad}>
         <div className="min-h-0 min-w-0 flex-1">{tile(screen)}</div>
-        <div className={`flex shrink-0 gap-1 overflow-auto ${portrait ? "h-28 flex-row" : "w-56 flex-col"}`}>
+        <div className={`flex shrink-0 gap-2 overflow-auto ${portrait ? "h-28 flex-row" : "w-56 flex-col"}`}>
           {cameras.map((c) => (
             <div key={key(c)} className={portrait ? "aspect-video h-full" : "aspect-video w-full"}>
               {tile(c, true)}
@@ -48,29 +72,40 @@ export function VideoStage({ tracks, canRemove, isHost, onRemove, emptyText }: P
     );
   }
 
-  if (cameras.length === 0) {
-    return <div className="grid flex-1 place-items-center p-6 text-center text-muted">{emptyText}</div>;
-  }
-
   const { cols, rows } = gridShape(cameras.length, portrait);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        className="grid min-h-0 flex-1 gap-1 p-1"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
-      >
-        {cameras.map((c) => tile(c))}
-      </div>
-      {onlyMe && (
-        <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-sm font-medium text-white/80 drop-shadow">
-          {emptyText}
-        </p>
-      )}
+    <div
+      className="grid min-h-0 flex-1 gap-2 p-2"
+      style={{ ...pad, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+    >
+      {cameras.map((c) => tile(c))}
     </div>
   );
 }
 
-function Tile({ trackRef, compact, host, onRemove }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean; host: boolean; onRemove?: () => void }) {
+function PreviewTile({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream;
+  }, [stream]);
+  return (
+    <div className="relative flex-1 overflow-hidden rounded-[20px] bg-sunken">
+      <video ref={ref} autoPlay playsInline muted className="size-full -scale-x-100 object-cover" />
+    </div>
+  );
+}
+
+function Avatar({ name, compact }: { name: string; compact: boolean }) {
+  return (
+    <span
+      className={`grid place-items-center rounded-full bg-white/70 font-display font-semibold text-text ${compact ? "size-10 text-base" : "size-24 text-4xl"}`}
+    >
+      {initials(name) || "·"}
+    </span>
+  );
+}
+
+function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean; onRemove?: () => void }) {
   const p = trackRef.participant;
   const speaking = useIsSpeaking(p);
   const videoMuted = useIsMuted(trackRef);
@@ -78,11 +113,12 @@ function Tile({ trackRef, compact, host, onRemove }: { trackRef: TrackReferenceO
   const isScreen = trackRef.source === Track.Source.ScreenShare;
   const showVideo = isTrackReference(trackRef) && !videoMuted;
   const name = p.name || "Guest";
+  const label = isScreen ? `${p.isLocal ? "Your" : `${name}'s`} screen` : p.isLocal ? "You" : name;
 
   return (
     <div
-      className={`group relative size-full overflow-hidden rounded-xl bg-surface transition-shadow ${
-        speaking && !isScreen ? "shadow-[inset_0_0_0_3px_var(--color-brand)]" : ""
+      className={`group relative size-full overflow-hidden rounded-[20px] transition-shadow duration-150 ${showVideo ? "bg-sunken" : toneFor(p.identity)} ${
+        speaking && !isScreen ? "shadow-[inset_0_0_0_2px_var(--color-sun)]" : ""
       }`}
     >
       {showVideo ? (
@@ -92,41 +128,25 @@ function Tile({ trackRef, compact, host, onRemove }: { trackRef: TrackReferenceO
         />
       ) : (
         <div className="grid size-full place-items-center">
-          <span className={`grid place-items-center rounded-full bg-surface-2 font-bold ${compact ? "size-10 text-base" : "size-20 text-3xl"}`}>
-            {initials(name)}
-          </span>
+          <Avatar name={name} compact={compact} />
         </div>
       )}
-      {/* Labels sit inside the tile with a bottom gradient so they never cover faces. */}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 pt-6 text-xs font-medium">
-        {micMuted && !isScreen && <MicOffIcon className="size-4 shrink-0 text-red-400" />}
-        <span className="truncate">
-          {isScreen ? `${name}'s screen` : name}
-          {p.isLocal && !isScreen ? " (you)" : ""}
-        </span>
-        {host && !isScreen && <span className="rounded bg-accent px-1 text-[10px] font-bold text-black">HOST</span>}
-      </div>
+      <span className="glass absolute bottom-2.5 left-2.5 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-text">
+        {micMuted && !isScreen && <MicOffIcon className="size-3.5 shrink-0 text-danger" />}
+        <span className="truncate">{label}</span>
+        {speaking && !isScreen && <Sparks className="shrink-0 text-sun-hover" />}
+      </span>
       {onRemove && !isScreen && (
         <button
           type="button"
           onClick={onRemove}
-          className="absolute right-2 top-2 rounded-md bg-black/60 px-2 py-1 text-xs font-semibold opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+          className="btn glass absolute right-2.5 top-2.5 min-h-0 px-3 py-1.5 text-xs text-danger opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
         >
           Remove
         </button>
       )}
     </div>
   );
-}
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 }
 
 function usePortrait() {

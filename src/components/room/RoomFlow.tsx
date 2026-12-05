@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DisconnectReason } from "livekit-client";
+import { DisconnectReason, Room } from "livekit-client";
 import { Button } from "@/components/ui/Button";
+import { usePreviewMedia } from "@/features/media-devices/usePreviewMedia";
 import { parseFragment } from "@/lib/fragment";
 import type { Role, RoomMode } from "@/lib/validation";
 import { CallView } from "./CallView";
 import { PreJoin, type JoinChoice } from "./PreJoin";
+import { roomOptions } from "./roomOptions";
 import { StatusScreen } from "./StatusScreen";
+import { TopBar } from "./Brand";
 
 type Stage =
   | { kind: "loading" }
@@ -28,11 +31,18 @@ interface Secrets {
 
 const hostKey = (roomId: string) => `howdy:host:${roomId}`;
 
-export function RoomFlow({ roomId }: { roomId: string }) {
+export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: string | null }) {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const [secrets, setSecrets] = useState<Secrets>({});
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  // One Room for the whole visit: it is warmed up on the join page and reused for every (re)join.
+  const [room] = useState(() => new Room(roomOptions));
+
+  const willPublish = !!secrets.host || secrets.mode !== "broadcast";
+  // The camera and microphone opened on the join page are handed straight into the call (no second
+  // permission prompt, no black flash); they are released when the person leaves the call.
+  const media = usePreviewMedia((stage.kind === "prejoin" || stage.kind === "call") && willPublish);
 
   // Read secrets from the fragment once. The host secret moves to sessionStorage
   // and is removed from the address bar, so the visible URL is always the guest
@@ -53,6 +63,14 @@ export function RoomFlow({ roomId }: { roomId: string }) {
     else setStage({ kind: "prejoin" });
   }, [roomId]);
 
+  // Warm the connection (DNS, TLS) while the person is still on the join page.
+  const serverUrl = livekitUrl ?? (typeof window === "undefined" ? "" : `wss://${window.location.host}`);
+  useEffect(() => {
+    if (stage.kind === "prejoin" && serverUrl) void room.prepareConnection(serverUrl);
+  }, [stage.kind, serverUrl, room]);
+
+  useEffect(() => () => void room.disconnect(), [room]);
+
   async function join(choice: JoinChoice) {
     const secret = secrets.host ?? secrets.invite;
     if (!secret) return;
@@ -66,14 +84,14 @@ export function RoomFlow({ roomId }: { roomId: string }) {
       });
       if (res.status === 410) return setStage({ kind: "ended" });
       if (res.status === 404) return setStage({ kind: "invalid" });
-      if (res.status === 409) throw new Error("This room is full.");
-      if (res.status === 429) throw new Error("Too many attempts. Wait a few minutes and try again.");
-      if (res.status === 503) throw new Error("HowdyFace is having trouble right now. Try again in a moment.");
-      if (!res.ok) throw new Error("Couldn't join. Check the name and try again.");
+      if (res.status === 409) throw new Error("This call is full");
+      if (res.status === 429) throw new Error("Too many attempts. Wait a few minutes and try again");
+      if (res.status === 503) throw new Error("HowdyFace is having trouble right now. Try again in a moment");
+      if (!res.ok) throw new Error("Couldn't join. Check your name and try again");
       const data = (await res.json()) as { token: string; url: string | null; role: Role; mode: RoomMode };
       // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
-      const serverUrl = data.url ?? `wss://${window.location.host}`;
-      setStage({ kind: "call", token: data.token, serverUrl, role: data.role, mode: data.mode, choice });
+      const url = data.url ?? `wss://${window.location.host}`;
+      setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice });
     } catch (e) {
       setJoinError((e as Error).message);
     } finally {
@@ -87,36 +105,33 @@ export function RoomFlow({ roomId }: { roomId: string }) {
       setStage({ kind: "ended" });
     } else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setStage({ kind: "removed" });
     else if (reason === DisconnectReason.CLIENT_INITIATED) setStage({ kind: "left" });
-    else setStage({ kind: "failed", message: "The connection to the room was lost." });
+    else setStage({ kind: "failed", message: "The connection to the call was lost" });
   }
 
   switch (stage.kind) {
     case "loading":
-      return <div className="app-shell" />;
+      return (
+        <div className="app-shell bg-page">
+          <TopBar />
+        </div>
+      );
     case "insecure":
       return (
         <StatusScreen
           title="Secure connection needed"
-          message="Browsers only allow camera and microphone on https pages. Open this link with https://."
+          message="Browsers only allow camera and microphone on https pages. Open this link with https://"
         />
       );
     case "invalid":
-      return <StatusScreen title="Link not valid" message="This invite link is incomplete, expired, or the room no longer exists." />;
-    case "prejoin": {
-      const isHost = !!secrets.host;
+      return <StatusScreen title="Link not valid" message="This invite link is incomplete, expired, or the call no longer exists" />;
+    case "prejoin":
       return (
-        <PreJoin
-          isHost={isHost}
-          willPublish={isHost || secrets.mode !== "broadcast"}
-          busy={joining}
-          error={joinError}
-          onJoin={join}
-        />
+        <PreJoin isHost={!!secrets.host} willPublish={willPublish} media={media} busy={joining} error={joinError} onJoin={join} />
       );
-    }
     case "call":
       return (
         <CallView
+          room={room}
           roomId={roomId}
           token={stage.token}
           serverUrl={stage.serverUrl}
@@ -131,7 +146,7 @@ export function RoomFlow({ roomId }: { roomId: string }) {
       return (
         <StatusScreen
           title="You left the call"
-          message="The room stays open for the others until it ends."
+          message="The call stays open for the others until it ends"
           action={
             <Button variant="primary" onClick={() => setStage({ kind: "prejoin" })}>
               Rejoin
@@ -140,9 +155,9 @@ export function RoomFlow({ roomId }: { roomId: string }) {
         />
       );
     case "removed":
-      return <StatusScreen title="Removed from the room" message="The host removed you from this call." />;
+      return <StatusScreen title="Removed from the call" message="The host removed you from this call" />;
     case "ended":
-      return <StatusScreen title="This room has ended" message="The call is over and the room has been deleted. Its link no longer works." />;
+      return <StatusScreen title="This call has ended" message="The room has been deleted and its link no longer works" />;
     case "failed":
       return (
         <StatusScreen

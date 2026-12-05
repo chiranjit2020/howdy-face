@@ -12,7 +12,8 @@ export interface PreviewState {
 
 /**
  * Requests camera and microphone separately, so a missing or blocked camera
- * still lets someone join with audio (and vice versa).
+ * still lets someone join with audio (and vice versa). The same tracks are later
+ * published into the call, so joining never reopens the devices.
  */
 export function usePreviewMedia(enabled: boolean) {
   const [state, setState] = useState<PreviewState>({ stream: null, camError: null, micError: null, ready: false });
@@ -61,6 +62,8 @@ export function usePreviewMedia(enabled: boolean) {
     return () => {
       cancelled = true;
       stop();
+      // Forget the stopped stream, so a later rejoin waits for fresh devices.
+      setState({ stream: null, camError: null, micError: null, ready: false });
     };
   }, [enabled, stop]);
 

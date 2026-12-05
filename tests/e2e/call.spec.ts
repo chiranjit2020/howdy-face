@@ -2,8 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function joinAs(page: Page, name: string) {
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Join room" }).click();
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Join now" }).click();
+  await expect(page.locator('[data-connection="connected"]')).toBeVisible({ timeout: 20_000 });
+}
+
+/** Controls fade out when nobody touches the screen; a person's first touch brings them back. */
+async function wake(page: Page) {
+  await page.mouse.move(200 + Math.random() * 50, 200);
 }
 
 /** Number of <video> elements that are actually decoding frames. */
@@ -17,7 +22,7 @@ test("two participants see each other, then the host ends the room", async ({ br
   const guest = await guestCtx.newPage();
 
   await host.goto("/");
-  await host.getByRole("button", { name: "Create room" }).click();
+  await host.getByRole("button", { name: "Start a call" }).click();
   await expect(host).toHaveURL(/\/r\/[A-Za-z0-9_-]{22}#i=/);
   // The host secret must not stay in the address bar.
   expect(host.url()).not.toContain("h=");
@@ -30,28 +35,34 @@ test("two participants see each other, then the host ends the room", async ({ br
   // Both sides render two live video streams: their own and the other's.
   await expect.poll(() => liveVideos(host), { timeout: 20_000 }).toBe(2);
   await expect.poll(() => liveVideos(guest), { timeout: 20_000 }).toBe(2);
-  await expect(host.getByText("2 people")).toBeVisible();
+  await expect(host.getByLabel("2 people")).toBeVisible();
   await expect(guest.getByText("Hana Host")).toBeVisible();
 
   // Guests get no host controls.
-  await expect(guest.getByRole("button", { name: "End", exact: true })).toHaveCount(0);
+  await wake(guest);
+  await guest.getByRole("button", { name: "More" }).click();
+  await expect(guest.getByRole("menuitem", { name: "End call for everyone" })).toHaveCount(0);
+  await guest.keyboard.press("Escape");
 
   // Mute is reflected on the other side.
+  await wake(guest);
   await guest.getByRole("button", { name: "Mute microphone" }).click();
   await expect(guest.getByRole("button", { name: "Unmute microphone" })).toBeVisible();
 
-  await host.getByRole("button", { name: "End", exact: true }).click();
-  await host.getByRole("button", { name: "End for all" }).click();
-  await expect(host.getByRole("heading", { name: "This room has ended" })).toBeVisible({ timeout: 15_000 });
-  await expect(guest.getByRole("heading", { name: "This room has ended" })).toBeVisible({ timeout: 15_000 });
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
 
   // The old invite no longer works.
   const late = await browser.newContext();
   const latePage = await late.newPage();
   await latePage.goto(invite);
   await latePage.getByLabel("Your name").fill("Late");
-  await latePage.getByRole("button", { name: "Join room" }).click();
-  await expect(latePage.getByRole("heading", { name: "This room has ended" })).toBeVisible();
+  await latePage.getByRole("button", { name: "Join now" }).click();
+  await expect(latePage.getByRole("heading", { name: "This call has ended" })).toBeVisible();
 
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
 });
@@ -59,7 +70,7 @@ test("two participants see each other, then the host ends the room", async ({ br
 test("a tampered invite is rejected without revealing whether the room exists", async ({ page }) => {
   await page.goto(`/r/${"A".repeat(22)}#i=${"B".repeat(43)}&m=m`);
   await page.getByLabel("Your name").fill("Mallory");
-  await page.getByRole("button", { name: "Join room" }).click();
+  await page.getByRole("button", { name: "Join now" }).click();
   await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
 });
 
@@ -85,7 +96,7 @@ test("pages only run scripts carrying a fresh per-request nonce", async ({ reque
   const violations: string[] = [];
   page.on("console", (m) => m.text().includes("Content Security Policy") && violations.push(m.text()));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Create room" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Start a call" })).toBeEnabled();
   // Markup injection (the usual XSS shape): an inline event handler must not run.
   await page.evaluate(() => {
     const div = document.createElement("div");
