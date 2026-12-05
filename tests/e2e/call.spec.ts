@@ -71,3 +71,35 @@ test("security headers are present", async ({ request }) => {
   expect(h["permissions-policy"]).toContain("camera=(self)");
   expect(h["x-powered-by"]).toBeUndefined();
 });
+
+test("pages only run scripts carrying a fresh per-request nonce", async ({ request, page }) => {
+  const nonceOf = (csp?: string) => csp?.match(/'nonce-([^']+)'/)?.[1];
+  const a = nonceOf((await request.get("/")).headers()["content-security-policy"]);
+  const b = nonceOf((await request.get("/")).headers()["content-security-policy"]);
+  expect(a).toBeTruthy();
+  expect(a).not.toBe(b);
+  const csp = (await request.get("/")).headers()["content-security-policy"] ?? "";
+  expect(csp.split("; ").find((d) => d.startsWith("script-src"))).not.toContain("'unsafe-inline'");
+
+  // The app still works under the policy, and an injected inline script is refused.
+  const violations: string[] = [];
+  page.on("console", (m) => m.text().includes("Content Security Policy") && violations.push(m.text()));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Create room" })).toBeEnabled();
+  // Markup injection (the usual XSS shape): an inline event handler must not run.
+  await page.evaluate(() => {
+    const div = document.createElement("div");
+    div.innerHTML = `<img src="data:," onerror="window.__injected = true">`;
+    document.body.append(div);
+  });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { __injected?: boolean }).__injected === true)).toBe(false);
+  expect(violations.length).toBeGreaterThan(0);
+});
+
+test("API responses may not load or run anything", async ({ request }) => {
+  const res = await request.post("/api/rooms", { data: {}, headers: { origin: "https://evil.example" } });
+  expect(res.status()).toBe(400);
+  expect(res.headers()["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'none'");
+  expect(res.headers()["cache-control"]).toContain("no-store");
+});

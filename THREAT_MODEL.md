@@ -1,0 +1,115 @@
+# Threat Model
+
+Date: 2026-12-05. Phase 1. Scope: HowdyFace on the public internet (Vercel + LiveKit Cloud + Upstash Redis), anonymous link-based rooms, no accounts.
+Labels: **[V]** verified (in code, or in provider docs, with the source in `DATA_RETENTION.md`), **[A]** assumption still to be verified, with the phase that verifies it.
+Status per control: **Built** (in the code today), **Step 2** (built when going off the LAN), **Later** (a later phase, named).
+
+---
+
+## 1. What we protect
+
+| Asset | Why it matters |
+|---|---|
+| Live audio and video | The whole point. Interception or a silent extra listener is the worst outcome. |
+| Invite secret, host secret | Bearer credentials. Whoever holds them joins, or controls the room. |
+| LiveKit API secret, Upstash token | Full control of every room / all app state. Server-only. |
+| Display names, IP addresses | Personal data. Kept as little and as briefly as possible. |
+| Service availability and free quota | 5,000 LiveKit participant-minutes and 500K Upstash commands a month on free tiers. Abuse can burn them and take the service down for everyone. |
+
+## 2. Who might attack
+
+| Attacker | Goal |
+|---|---|
+| Stranger on the internet | Find and join rooms they were not invited to. Guess links. |
+| Former participant | Rejoin after being removed. Keep using an old link. |
+| Invited participant | Act as the host. Remove others, end the room, publish in a broadcast. |
+| Bot or script | Burn the free quota, overload the API, spam room creation. |
+| Someone with a forwarded link | Join a call they should not be in. |
+| Malicious page or script injected into ours (XSS) | Steal secrets from `sessionStorage` or the URL fragment. |
+| Provider insider / provider compromise / legal request | Read media or metadata held by Vercel, LiveKit or Upstash. |
+
+## 3. Trust boundaries
+
+```text
+ [Browser] ──(1) HTTPS──► [Vercel: Next.js route handlers] ──(2) HTTPS, API key──► [LiveKit Cloud API]
+     │                              │  ▲
+     │                              │  └──(3) signed webhooks── [LiveKit Cloud]
+     │                              └──(5) HTTPS, bearer token──► [Upstash Redis, Mumbai]
+     └──(4) WSS signaling + DTLS-SRTP media (TURN/TLS fallback)──► [LiveKit Cloud SFU]
+```
+
+1. **Browser → Vercel.** Nothing from the browser is trusted: role, room mode, names and identities are all checked or decided by the server.
+2. **Vercel → LiveKit API.** Server SDK with the API secret. Only the server calls admin APIs.
+3. **LiveKit → Vercel webhooks.** Untrusted until the signature is verified.
+4. **Browser ↔ LiveKit SFU.** The browser holds a short-lived token scoped to one room and one identity. **LiveKit can see the media** (no E2EE yet).
+5. **Vercel → Upstash.** Only hashes, random IDs, counters and short-lived pending requests are stored.
+
+## 4. Threats and controls (STRIDE)
+
+### Spoofing
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| S1 | Guessing a room link | Room ID 128-bit random, invite secret 256-bit random, both from `crypto.randomBytes` [V `secrets.ts`]. Room ID is not a credential. | Built |
+| S2 | Pretending to be the host | Role decided by which secret matches the stored hash, never by a client field [V `rooms.ts`, `livekit.ts`]. | Built |
+| S3 | Claiming another participant's identity | Identities are server-generated random strings bound into the signed token [V]. | Built |
+| S4 | Forged LiveKit webhook (e.g. fake `room_finished` to wipe state) | `WebhookReceiver` signature check with the API secret; unsigned, wrongly signed or altered bodies get 401 [V tests/security.test.ts]. | Built |
+| S5 | Spoofed IP to dodge rate limits via `X-Forwarded-For` | On Vercel the header is overwritten by Vercel [V Vercel docs]. **The Cloudflare DNS record must be DNS-only (grey cloud)**: if proxied, Vercel would see Cloudflare IPs and every visitor would share a bucket. | Step 2/3 |
+
+### Tampering
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| T1 | Changing role or permissions in the token | JWT signed with the API secret; grants set server-side; `canUpdateOwnMetadata: false` [V]. | Built |
+| T2 | Viewer publishing in a broadcast | Viewer grant has `canPublish: false`, `canPublishData: false` [V]. LiveKit enforces it. | Built |
+| T3 | Injection via display names (XSS, bidi tricks) | zod schema, control and bidi characters stripped, 40-char cap [V `validation.ts`]; React escaping; no `dangerouslySetInnerHTML`. | Built |
+| T4 | CSRF on state-changing routes | No cookies at all. `Origin` must equal `Host`, JSON content type required, 4 KB body cap [V `http.ts`]. | Built |
+
+### Repudiation
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| R1 | No record of who did what | **Accepted by design.** Rooms are anonymous and ephemeral, so there is no audit trail of participants. Operational logs record only error types, never names, secrets or IPs. | Accepted |
+
+### Information disclosure
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| I1 | Invite leaking through server logs, `Referer` or analytics | Secrets live only in the URL **fragment** (never sent to servers) and in POST bodies [V]. `Referrer-Policy: no-referrer` [V]. Never logged. | Built |
+| I2 | Room enumeration from error differences | Unknown room and wrong secret give the same `404 unavailable` and do the same hashing work [V]. Only a correct room ID of an *ended* room gets `410`. | Built |
+| I3 | Secret theft by XSS | Per-request nonce CSP with `'strict-dynamic'`, no `'unsafe-inline'` scripts [V `src/proxy.ts`; browser test confirms an injected `onerror=` handler is blocked]. Styles keep `'unsafe-inline'` (style attributes cannot take nonces). Host secret lives in `sessionStorage` (cleared when the tab closes). | Built |
+| I4 | LiveKit sees media | DTLS-SRTP protects media in transit only. LiveKit Cloud can technically access media on its servers. UI and docs say "encrypted in transit", **never "end-to-end"**. | Later (Phase 9 E2EE) |
+| I5 | Display names visible to LiveKit Cloud | Names travel in the token `name` field, so LiveKit Cloud stores them in its session analytics [A: exact fields and retention, see `DATA_RETENTION.md`]. Option: send names only inside the room (data messages, later E2EE) instead of the token. | Decision D10 |
+| I6 | Server secrets reaching the browser | `server-only` import on every server module [V]; no `NEXT_PUBLIC_` secrets; `.env*` git-ignored [V]; CI secret scan. Repo is public, so any leaked secret must be rotated at once. | Built / CI in Step 2 |
+| I7 | Raw IPs kept in Redis | Rate-limit keys use an HMAC of the IP, not the IP, and expire with their window [V `rate-limit.ts`]. | Built |
+
+### Denial of service and quota abuse
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| D1 | Script creates thousands of rooms | Per-IP limit **and** a global hourly cap, both in Redis so they hold across all Vercel instances, plus at most 50 live rooms (counted on LiveKit) [V]. | Built |
+| D2 | Bots join rooms to burn LiveKit minutes | Per-IP join limit, per-room participant caps (12 / 100), 4-hour hard lifetime, room closes 2 min after the last person leaves, 50 live rooms at most [V]. | Built |
+| D3 | Brute-forcing invite secrets | 256-bit secrets make guessing hopeless; 10 failed joins per IP per 10 min, then 429 [V]. A per-room failure counter was **rejected**: an attacker could use it to lock real guests out of a room. | Built |
+| D4 | Burning Upstash's 500K commands/month | Each request uses a fixed, small number of commands (counted in SECURITY.md §4). Waiting-room polling is bounded. An alarm at 70% usage. | Step 2 / Phase 5 |
+| D5 | Distributed bots (many IPs) | Per-IP limits do not stop them. Global caps keep the damage bounded. A bot challenge (e.g. Cloudflare Turnstile, free) is the next step if abuse is seen. | Decision D11 |
+
+### Elevation of privilege
+
+| # | Threat | Control | Status |
+|---|---|---|---|
+| E1 | Removed participant rejoins with the same link | **Gap today**: the invite is reusable. Fix: host can rotate the invite (old link dies) and turn on host approval. | Phase 5 |
+| E2 | Removed participant rejoins with their still-valid token | LiveKit cannot revoke a token, and a token is used directly against LiveKit, so a server-side "removed" list would not help. Join tokens now last **2 minutes** [V test]; connected clients keep working because LiveKit refreshes their token [A: to be observed in a call longer than 2 min, Step 3]. Residual: a removed person may reconnect with a refreshed token for a short time [A, measured in Phase 5]. | Built (residual open) |
+| E3 | Client calling LiveKit admin APIs directly | No client gets `roomAdmin` [V]. Host actions go through our routes, which check the host secret. | Built |
+| E4 | Old link working after the room ended | Room record deleted, tombstone kept 24 h, LiveKit room deleted [V]. Tokens for that room cannot reach a deleted room. | Built |
+
+## 5. Abuse of the service itself (not a technical attack)
+
+A free, anonymous video service can be used to share illegal content live. Because nothing is recorded, there is nothing to moderate afterwards. HowdyFace is an online intermediary in India, so it needs at minimum: Terms of Use and a Privacy Policy, a published grievance contact, and a way to report a room's link [A: exact obligations under the IT Rules 2021, to be confirmed against Howdy's own legal pages (Howdy ADR-019)]. Tracked as decision D12.
+
+## 6. Accepted risks (you decide; listed so nothing is hidden)
+
+1. **Not end-to-end encrypted** until Phase 9 (I4).
+2. **Forwarded links work**: anyone holding the invite can join until it is rotated or the room ends. Host approval (Phase 5) is the mitigation.
+3. **No audit trail** of participants (R1). That is the privacy promise.
+4. **Provider metadata is outside our control** (see `DATA_RETENTION.md`).
+5. **Free tiers are a single point of failure**: if quota runs out, calls stop until the month resets.

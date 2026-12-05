@@ -27,3 +27,15 @@ export async function readJson<T extends z.ZodType>(req: Request, schema: T): Pr
     return null;
   }
 }
+
+export const busy = () => json({ error: "busy" }, 503);
+
+/** Runs a handler; an infrastructure failure (Redis, LiveKit) becomes a generic 503, logged without details. */
+export async function guarded(label: string, fn: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error(`${label} failed:`, (err as Error).message);
+    return json({ error: "temporarily_unavailable" }, 503);
+  }
+}

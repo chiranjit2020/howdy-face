@@ -1,4 +1,4 @@
-# Howdy Face: LAN prototype
+# HowdyFace
 
 Private, temporary video rooms in the browser. This is the **local-network prototype**: one computer runs everything, and phones and laptops on the same Wi-Fi/LAN join through their browsers. Design docs: `PROJECT_AUDIT.md`, `ARCHITECTURE.md`, `TECH_STACK.md`, `DEPENDENCY_AUDIT.md`, `IMPLEMENTATION_ROADMAP.md`.
 
@@ -24,6 +24,18 @@ Then on any device on the same network open `https://<lan-ip>:3443`. The URL is 
 - **Certificate warning:** the certificate is self-signed, so each device warns once. Choose *Advanced → Proceed* (Chrome/Edge), *Accept the risk* (Firefox) or *Show details → visit this website* (Safari/iOS). HTTPS is required because browsers only allow camera and microphone on secure pages.
 - If your IP changes (new network), run `npm run setup:lan` again. Pass an IP to override detection: `npm run setup:lan -- 192.168.1.20`.
 - `npm run lan:dev` runs with hot reload for development.
+
+## Run it against the internet services (LiveKit Cloud + Upstash)
+
+Put the keys in `.env.cloud.local` (git-ignored; names in `.env.example`), then:
+
+```bash
+npm run dev:cloud        # http://localhost:3000, hot reload
+npm run build && npm run start:cloud   # production build on http://localhost:3000
+npm run test:e2e:cloud   # two real browsers in a call through LiveKit Cloud
+```
+
+`localhost` counts as a secure page, so camera and microphone work without a certificate. Other devices need the deployed site (Step 3).
 
 ## What works
 

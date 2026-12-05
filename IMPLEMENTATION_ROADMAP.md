@@ -37,14 +37,18 @@ The phases below still apply. Phases 2–4 shrink to hardening and filling gaps 
 | # | Decision | My recommendation | Needed by |
 |---|---|---|---|
 | D1 | License for the public `gitussr/hf` repo | MIT, or keep it private/unlicensed if commercial plans are unclear | Phase 2 |
-| D2 | Product name / branding in UI | "Howdy Face" (folder name), please confirm | Phase 2 |
-| D3 | SFU for development | LiveKit Cloud **Build** (free) | Phase 4 |
+| D2 | Product name / branding in UI | **Decided 2026-12-05:** HowdyFace, a separate product next to Howdy (like Messenger to Facebook). Links first; "Sign in with Howdy" later. | — |
+| D3 | SFU for development | **Decided:** LiveKit Cloud free tier, project `howdy-face` (EU analytics region, observability off) | — |
 | D4 | SFU for production | Self-hosted LiveKit (best privacy control). Decide after Phase 8 measurements. | Phase 10 |
-| D5 | Ephemeral store | Upstash Redis free tier, behind a swappable interface | Phase 5 |
+| D5 | Ephemeral store | **Decided:** Upstash Redis free tier, own account, database `howdy-face` in Mumbai | — |
 | D6 | Room hard lifetime | 4 hours max, closed after 2 min empty | Phase 5 |
 | D7 | Host-disconnect behaviour | 2-min grace. Then a meeting continues without host controls and a broadcast ends. | Phase 5 |
 | D8 | Max participants (meeting / broadcast) | 12 / 100 (the free-tier concurrency cap is 100) | Phase 5 |
 | D9 | Text chat (ephemeral, data channel, never stored) | Out of scope for v1 | Phase 6 |
+| D10 | Stop sending display names to LiveKit Cloud (exchange them inside the room only) | Yes, in Phase 5 | Phase 5 |
+| D11 | Bot challenge (Cloudflare Turnstile) on room creation | Only if abuse is observed | After launch |
+| D12 | Terms, Privacy Policy, grievance contact for HowdyFace | Required before public launch; reuse Howdy's legal structure | Phase 10 |
+| D13 | Domain and hosting | **Decided:** `face.chiranjitkarmakar.com` on Vercel (region bom1), Cloudflare DNS-only record; repo `chiranjit2020/howdy-face` (public for now) | — |
 
 ## Known risks and technical limitations
 

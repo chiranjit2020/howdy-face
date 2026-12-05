@@ -14,7 +14,7 @@ type Stage =
   | { kind: "invalid" }
   | { kind: "insecure" }
   | { kind: "prejoin" }
-  | { kind: "call"; token: string; role: Role; mode: RoomMode; choice: JoinChoice }
+  | { kind: "call"; token: string; serverUrl: string; role: Role; mode: RoomMode; choice: JoinChoice }
   | { kind: "left" }
   | { kind: "removed" }
   | { kind: "ended" }
@@ -67,10 +67,13 @@ export function RoomFlow({ roomId }: { roomId: string }) {
       if (res.status === 410) return setStage({ kind: "ended" });
       if (res.status === 404) return setStage({ kind: "invalid" });
       if (res.status === 409) throw new Error("This room is full.");
-      if (res.status === 429) throw new Error("Too many attempts. Wait a minute and try again.");
+      if (res.status === 429) throw new Error("Too many attempts. Wait a few minutes and try again.");
+      if (res.status === 503) throw new Error("HowdyFace is having trouble right now. Try again in a moment.");
       if (!res.ok) throw new Error("Couldn't join. Check the name and try again.");
-      const data = (await res.json()) as { token: string; role: Role; mode: RoomMode };
-      setStage({ kind: "call", token: data.token, role: data.role, mode: data.mode, choice });
+      const data = (await res.json()) as { token: string; url: string | null; role: Role; mode: RoomMode };
+      // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
+      const serverUrl = data.url ?? `wss://${window.location.host}`;
+      setStage({ kind: "call", token: data.token, serverUrl, role: data.role, mode: data.mode, choice });
     } catch (e) {
       setJoinError((e as Error).message);
     } finally {
@@ -116,6 +119,7 @@ export function RoomFlow({ roomId }: { roomId: string }) {
         <CallView
           roomId={roomId}
           token={stage.token}
+          serverUrl={stage.serverUrl}
           role={stage.role}
           mode={stage.mode}
           choice={stage.choice}

@@ -3,12 +3,15 @@ import { AccessToken, RoomServiceClient, TrackSource, type VideoGrant } from "li
 import type { Role, RoomMode } from "@/lib/validation";
 import { serverEnv } from "./env";
 
-const TOKEN_TTL = "10m"; // only needs to cover the join; LiveKit refreshes it while connected
+// Only needs to cover the join itself: LiveKit sends connected clients refreshed tokens.
+// Kept short because LiveKit cannot revoke a token: a removed participant could otherwise
+// reconnect with theirs until it expires (THREAT_MODEL.md E2).
+export const TOKEN_TTL_SECONDS = 120;
 
 let client: RoomServiceClient | undefined;
 export function roomService() {
   const env = serverEnv();
-  client ??= new RoomServiceClient(env.LIVEKIT_HTTP_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+  client ??= new RoomServiceClient(env.livekitHttpUrl, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
   return client;
 }
 
@@ -24,6 +27,9 @@ export function grantFor(roomId: string, role: Role): VideoGrant {
   };
 }
 
+/** Signaling URL for browsers; undefined on the LAN, where it is the page's own origin. */
+export const publicLiveKitUrl = () => serverEnv().LIVEKIT_URL;
+
 export function roleFor(isHost: boolean, mode: RoomMode): Role {
   if (isHost) return "host";
   return mode === "broadcast" ? "viewer" : "participant";
@@ -34,7 +40,7 @@ export async function mintToken(opts: { roomId: string; identity: string; name: 
   const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
     identity: opts.identity,
     name: opts.name,
-    ttl: TOKEN_TTL,
+    ttl: TOKEN_TTL_SECONDS,
     // Set by the server, read by clients to show host badges. Clients cannot change it.
     metadata: JSON.stringify({ role: opts.role }),
   });

@@ -1,0 +1,86 @@
+# Security
+
+Date: 2026-12-05. How HowdyFace is secured, and the rules every change must follow. Threats and their controls are in `THREAT_MODEL.md`; what is stored and for how long is in `DATA_RETENTION.md`.
+
+## Reporting a problem
+
+Email the maintainer (address to be published on the site with the Terms, decision D12). Please do not open a public GitHub issue for a vulnerability while the repo is public.
+
+## 1. Guarantees we make, and do not make
+
+| We say | We do not say |
+|---|---|
+| Calls are **encrypted in transit** (WebRTC DTLS-SRTP, HTTPS, WSS). | "End-to-end encrypted." Not true until Phase 9 ships and is tested. |
+| HowdyFace **does not record, transcribe or store** calls, chats or participant lists. | "No data is ever kept anywhere." Providers keep operational metadata (see `DATA_RETENTION.md`). |
+| Links are **unguessable**, and ended rooms cannot be reopened. | "Only the people you invited can join." Anyone with a forwarded link can, until the host rotates it or uses approval. |
+
+## 2. Secrets and credentials
+
+| Secret | Where it lives | Who sees it | Lifetime |
+|---|---|---|---|
+| `LIVEKIT_API_SECRET`, `LIVEKIT_API_KEY` | Vercel env (server-only), local `.env.cloud.local` | Server code only | Until rotated |
+| `UPSTASH_REDIS_REST_TOKEN` | Same | Server code only | Until rotated |
+| `RATE_LIMIT_HMAC_KEY` | Same | Server code only | Until rotated (rotating resets counters, harmless) |
+| Invite secret (256-bit) | URL fragment `#i=…`, POST body; server stores SHA-256 only | Everyone invited | Until rotated or the room ends |
+| Host secret (256-bit) | Creator's `sessionStorage`, private host link `#h=…`; server stores SHA-256 only | Host only | Until the room ends |
+| LiveKit join token (JWT) | Browser memory | That participant | 2 minutes to join, refreshed by LiveKit while connected |
+
+Rules:
+- Never put a secret in a `NEXT_PUBLIC_` variable, a query string, a log line, an error message or a commit.
+- Every file under `src/server/` imports `server-only`.
+- The repo is **public**: a committed secret is a leaked secret. Rotate it in the provider console, then update Vercel.
+- `.env*` files are git-ignored (except `.env.example`), and CI runs a secret scan on every push.
+
+## 3. Authorization rules (enforced on the server)
+
+1. The role comes from **which stored hash the presented secret matches**: host secret → host; invite secret → participant (meeting) or viewer (broadcast). Never from the request body.
+2. Tokens grant one room, one server-made identity, and only the permissions of that role. No token ever has `roomAdmin`.
+3. Host actions (remove, end, rotate, admit) are route handlers that check the host secret, then call LiveKit's server API.
+4. Unknown room and wrong secret return the **same** response.
+5. Every request body is a strict zod schema; unknown fields are rejected.
+6. State-changing routes require `Origin` equal to `Host` and `Content-Type: application/json`. No cookies are used.
+
+## 4. Rate limits (shared in Redis across all Vercel instances; `src/server/rate-limit.ts`)
+
+Per-IP limits key on an HMAC of the IP (the raw IP is never stored). Fixed windows: one atomic `EVAL` (INCR, and set the expiry on the first hit).
+
+| Action | Per IP | Global | Redis commands per request |
+|---|---|---|---|
+| Create room | 10 / hour | 300 / hour; 50 live rooms at once (counted on LiveKit, no Redis cost) | 3 |
+| Join attempt | 30 / 10 min | — | 4 (failed-join check, limit, room read, ended check on miss) |
+| Failed join (wrong secret) | 10 / 10 min, then 429 for all joins from that IP | — (a per-room counter would let attackers lock out real guests) | +1 |
+| Host action | 60 / min | — | 2–3 |
+| LiveKit webhook (`room_finished`) | — (signed) | — | 1 pipeline |
+| Waiting-room poll (Phase 5) | 1 every 3 s, max 2 min | — | ~2 |
+
+Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 joins a day before the free tier runs out. Alert at 70% (set up in Step 3).
+
+## 5. HTTP security headers
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` (pages, `src/proxy.ts`) | `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'` (fresh per request); `style-src 'self' 'unsafe-inline'`; `connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud`; `object-src 'none'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'` |
+| `Content-Security-Policy` (API) | `default-src 'none'; frame-ancestors 'none'` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (Vercel serves HTTPS only) |
+| `Referrer-Policy` | `no-referrer` |
+| `Permissions-Policy` | `camera=(self), microphone=(self), display-capture=(self), geolocation=()` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Cache-Control` on API | `no-store` |
+| CORS | None emitted: same-origin only |
+
+## 6. Infrastructure settings that are part of security
+
+- **Cloudflare DNS for `face.chiranjitkarmakar.com`: DNS-only (grey cloud).** A proxied record would hide real client IPs from Vercel and break per-IP rate limits, and would add another party that sees the traffic.
+- **LiveKit Cloud project `howdy-face`:** analytics region EU (Frankfurt), agent observability **off**, a dedicated server API key. The default key created with the project should be deleted.
+- **Upstash database `howdy-face`:** separate account from Howdy's production database, Mumbai region, eviction off, free tier.
+- **Vercel:** function region `bom1` (Mumbai) next to Redis; production env vars marked Sensitive; preview deployments use a separate LiveKit key.
+- **GitHub:** branch protection on `main` (PR + passing CI); Dependabot alerts on.
+
+## 7. Release gate
+
+A release is blocked while any of these is open:
+- a High or Critical finding in `THREAT_MODEL.md` marked "Step 2" or earlier and not built;
+- `npm audit --omit=dev` reports High or Critical;
+- a secret is found in the repo history;
+- a claim in the UI is stronger than §1 allows.

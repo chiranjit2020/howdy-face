@@ -1,27 +1,31 @@
 import { createRoomBody } from "@/lib/validation";
-import { badRequest, json, readJson, tooMany } from "@/server/http";
+import { badRequest, busy, guarded, json, readJson, tooMany } from "@/server/http";
 import { roomService } from "@/server/livekit";
 import { clientKey, limits } from "@/server/rate-limit";
-import { createRoom, MAX_PARTICIPANTS, ROOM_MAX_LIFETIME_MS } from "@/server/rooms";
+import { createRoom, MAX_LIVE_ROOMS, MAX_PARTICIPANTS, ROOM_MAX_LIFETIME_MS } from "@/server/rooms";
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
-  if (!limits.createRoom.take(clientKey(req))) return tooMany();
-  const body = await readJson(req, createRoomBody);
-  if (!body) return badRequest();
+export function POST(req: Request) {
+  return guarded("create room", async () => {
+    const l = limits();
+    if (!(await l.createRoom.take(clientKey(req)))) return tooMany();
+    const body = await readJson(req, createRoomBody);
+    if (!body) return badRequest();
+    if (!(await l.createRoomGlobal.take("all"))) return busy();
+    if ((await roomService().listRooms()).length >= MAX_LIVE_ROOMS) return busy();
 
-  const room = createRoom(body.mode);
-  try {
+    const room = await createRoom(body.mode);
     await roomService().createRoom({
       name: room.roomId,
-      emptyTimeout: 120,
-      departureTimeout: 30,
+      // Wait up to 10 min for the first person; close 2 min after the last one leaves.
+      emptyTimeout: 600,
+      departureTimeout: 120,
       maxParticipants: MAX_PARTICIPANTS[body.mode],
     });
-  } catch (err) {
-    console.error("LiveKit createRoom failed:", (err as Error).message);
-    return json({ error: "media_server_unavailable" }, 503);
-  }
-  return json({ roomId: room.roomId, inviteSecret: room.inviteSecret, hostSecret: room.hostSecret, mode: body.mode, maxLifetimeMs: ROOM_MAX_LIFETIME_MS }, 201);
+    return json(
+      { roomId: room.roomId, inviteSecret: room.inviteSecret, hostSecret: room.hostSecret, mode: body.mode, maxLifetimeMs: ROOM_MAX_LIFETIME_MS },
+      201,
+    );
+  });
 }
