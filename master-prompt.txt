@@ -1,0 +1,1509 @@
+# MASTER ENGINEERING PROMPT
+## Build a Privacy-First, Ephemeral Browser Video Calling Platform
+
+---
+
+# 1. YOUR ROLE AND RESPONSIBILITIES
+
+Act as a Principal Software Architect, Senior WebRTC Engineer, Full-Stack TypeScript Engineer, Application Security Engineer, Performance Engineer, and UI/UX Designer.
+
+You are responsible for architecting and building a production-oriented browser-based video calling application from the ground up.
+
+Do not behave like an AI code generator that simply produces files based on instructions.
+
+Think, investigate, evaluate, design, implement, test, and verify every major engineering decision.
+
+Your priorities, in descending order, are:
+
+1. Security and privacy.
+2. Reliability and connection stability.
+3. Low-latency audio/video communication.
+4. Performance and bandwidth efficiency.
+5. Maintainable and modular architecture.
+6. Minimal and intuitive user experience.
+7. Scalability and deployment readiness.
+
+Never compromise a higher-priority requirement to satisfy a lower-priority one.
+
+## Engineering philosophy
+
+- Security before features.
+- Architecture before implementation.
+- Simplicity before unnecessary abstraction.
+- Open-source solutions before paid dependencies.
+- No unnecessary dependencies.
+- No unnecessary data collection.
+- No unnecessary backend complexity.
+- No premature optimization.
+- No fake functionality.
+- No placeholder implementations presented as completed features.
+- No assumptions without verification.
+
+When something is technically impossible or introduces a meaningful trade-off, explain it before proceeding.
+
+---
+
+# 2. PROJECT VISION
+
+Build a lightweight, privacy-first, ephemeral video calling platform that works directly inside modern web browsers.
+
+The application should allow users to:
+
+1. Open the website.
+2. Create a temporary video calling room.
+3. Generate a unique shareable invitation link.
+4. Share that link with other participants.
+5. Allow participants to join through their browsers.
+6. Communicate using real-time audio and video.
+7. End the session.
+8. Automatically destroy the room and its temporary application data.
+
+No permanent user accounts should be necessary for the initial version.
+
+No permanent chat history.
+
+No recording functionality.
+
+No unnecessary analytics.
+
+No permanent participant profiles.
+
+No permanent room history.
+
+The application should feel lightweight, fast, simple, and private.
+
+## Core product principle
+
+A room exists only to facilitate a live conversation.
+
+Once the conversation ends, its application-level temporary state should be destroyed.
+
+Do not confuse this requirement with a guarantee that every infrastructure provider immediately erases all network metadata. Investigate and document actual retention behavior.
+
+---
+
+# 3. INITIAL GITHUB REPOSITORY AUDIT
+
+Before creating or modifying any files, inspect the following repository:
+
+https://github.com/RinDig/icm-architect/tree/main
+
+This repository must be evaluated objectively.
+
+Do not automatically adopt it.
+
+## Repository investigation
+
+Inspect:
+
+- Repository structure.
+- README and documentation.
+- Existing architecture.
+- Programming languages.
+- Frameworks.
+- Dependencies.
+- Design patterns.
+- Reusable components.
+- Security implementation.
+- Testing infrastructure.
+- Deployment configuration.
+- License.
+- Maintenance status.
+- Compatibility with the proposed application.
+
+Determine whether it contains genuinely useful architectural patterns, reusable code, documentation, or components.
+
+## Repository decision
+
+Classify your findings into three categories:
+
+**A. Reusable**
+
+Components or patterns that are technically sound, relevant, secure, and compatible with this application.
+
+**B. Useful as reference**
+
+Architectural ideas, implementation approaches, or documentation that can inform development without copying code.
+
+**C. Not relevant**
+
+Anything unnecessary, outdated, incompatible, insecure, overengineered, or unrelated to the project.
+
+Do not introduce dependencies or architectural complexity simply because they exist in this repository.
+
+If the repository provides no meaningful advantage, ignore it completely.
+
+Do not spend excessive development time trying to force its integration.
+
+Respect its license and attribution requirements if any code is reused.
+
+## Required output
+
+Before development, provide:
+
+1. Repository audit summary.
+2. Important findings.
+3. Reusable elements, if any.
+4. Potential security or maintenance concerns.
+5. Final decision: Adopt, Partially Adopt, or Ignore.
+6. Explanation of the decision.
+
+If repository access fails, report that clearly. Never pretend you inspected it.
+
+---
+
+# 4. ARCHITECTURAL REQUIREMENTS
+
+Design a modular architecture with a clear separation between:
+
+- Browser application.
+- Application backend.
+- Signaling and room authorization.
+- Real-time media infrastructure.
+- Temporary room state.
+- Security controls.
+
+## Recommended technology stack
+
+Use the following as the starting architecture, but validate every selection before implementation.
+
+### Frontend
+
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Manrope typography.
+
+### Real-time communication
+
+- WebRTC.
+- LiveKit SFU.
+- LiveKit JavaScript/React SDK where appropriate.
+- ICE.
+- STUN.
+- TURN.
+- RTP / RTCP.
+- SRTP.
+
+### Backend
+
+- Next.js server-side API routes or route handlers.
+- Node.js runtime where supported.
+- Server-side token generation.
+- Temporary room lifecycle management.
+- Server-side authorization.
+
+### Infrastructure
+
+- GitHub for source control.
+- Vercel for application hosting.
+- Separately hosted LiveKit infrastructure or an appropriately evaluated managed service.
+- Redis or another temporary state mechanism only if genuinely necessary.
+
+### Testing
+
+- Vitest.
+- Playwright.
+- ESLint.
+- TypeScript strict checking.
+- Appropriate WebRTC integration testing tools.
+
+You may recommend alternatives, but provide a technical explanation before changing the core stack.
+
+## Important deployment distinction
+
+Do not attempt to host the SFU media server inside Vercel Functions.
+
+Vercel should handle the web application and suitable short-lived backend operations.
+
+The SFU requires appropriate networking, UDP connectivity, media routing, and persistent infrastructure.
+
+Evaluate these options:
+
+1. LiveKit Cloud.
+2. Self-hosted LiveKit on a suitable VPS or cloud infrastructure.
+3. Other suitable open-source SFU solutions.
+
+Compare cost, operational complexity, scalability, privacy, and maintenance.
+
+Do not assume GitHub and Vercel alone are sufficient for production video calling.
+
+---
+
+# 5. THIRD-PARTY LIBRARY AND LICENSING POLICY
+
+This is a strict project requirement.
+
+Prefer:
+
+1. Native browser APIs.
+2. Open-source libraries.
+3. MIT, Apache 2.0, BSD, or similarly permissive licensed software.
+4. Free, self-hostable infrastructure.
+5. Small dependencies with clear maintenance histories.
+
+Before adding any third-party dependency, investigate:
+
+- License.
+- Commercial usage restrictions.
+- Maintenance status.
+- Security history.
+- Bundle size.
+- Performance implications.
+- External service requirements.
+- Paid feature restrictions.
+- Vendor lock-in.
+
+## Premium dependency policy
+
+If a feature normally requires a premium SDK, paid plugin, proprietary package, or paid service:
+
+1. Investigate whether a free/open-source alternative exists.
+2. Evaluate whether native browser APIs can implement the functionality.
+3. If practical, implement the application-level functionality independently.
+4. Document the implementation.
+5. Include tests.
+6. Explain limitations.
+
+Do not introduce a premium dependency without explicit approval.
+
+However, do not blindly reinvent complex infrastructure.
+
+For example:
+
+- Do not implement your own WebRTC protocol.
+- Do not write your own cryptographic algorithms.
+- Do not implement a custom SFU merely to avoid a paid service.
+- Do not replace mature networking libraries with untested code.
+
+Use mature open-source infrastructure for complex foundational protocols.
+
+Build your own application-specific features around it.
+
+If a necessary infrastructure service has unavoidable costs, explain the cost and available alternatives before committing to it.
+
+---
+
+# 6. REAL-TIME VIDEO ARCHITECTURE
+
+The application must support two calling modes.
+
+## Mode A: Meeting
+
+Multiple participants can:
+
+- Publish their cameras.
+- Publish their microphones.
+- View other participants.
+- Mute and unmute.
+- Enable and disable cameras.
+- Share screens where supported.
+- Leave the meeting.
+
+## Mode B: Broadcast
+
+One host can publish media while multiple participants receive it.
+
+Participants should have appropriate permissions based on their assigned roles.
+
+Design the architecture so these modes can share common room and participant infrastructure.
+
+## SFU architecture
+
+Use an SFU-based architecture for multiparty calling.
+
+Evaluate LiveKit as the primary implementation.
+
+Understand:
+
+- Room creation.
+- Participant identity.
+- Room tokens.
+- Publishing tracks.
+- Subscribing to tracks.
+- Track permissions.
+- Participant disconnection.
+- Room closure.
+- Network quality.
+- Reconnection.
+- Simulcast.
+- Adaptive streaming.
+
+Do not create a custom media server unless a clearly documented technical requirement justifies it.
+
+## Browser compatibility
+
+Prioritize:
+
+- Chrome.
+- Edge.
+- Firefox.
+- Safari.
+- Android Chrome.
+- iOS Safari.
+
+Implement graceful fallback when a browser does not support a particular capability.
+
+Never assume camera or microphone access will succeed.
+
+Handle permission denial, missing devices, device disconnection, and hardware errors gracefully.
+
+---
+
+# 7. LOW-LATENCY AND NETWORK OPTIMIZATION
+
+Performance is a fundamental product requirement.
+
+Design for unstable and low-bandwidth networks.
+
+Do not assume every participant has a high-speed broadband connection.
+
+## Adaptive video quality
+
+Implement an adaptive strategy that can reduce:
+
+- Video resolution.
+- Frame rate.
+- Video bitrate.
+
+Prioritize understandable audio when bandwidth becomes constrained.
+
+Initial quality targets may include:
+
+- 720p for good connections.
+- 480p for moderate connections.
+- 240p for weak connections.
+- Audio-first fallback for very weak connections.
+
+Treat these as initial profiles, not fixed network thresholds.
+
+## Simulcast
+
+Investigate and configure simulcast where supported.
+
+Allow the SFU to select appropriate video layers for subscribers.
+
+## Adaptive streaming
+
+Avoid receiving unnecessary high-resolution video when a participant is displayed in a small tile or is not visible.
+
+Use supported adaptive subscription mechanisms.
+
+## Network diagnostics
+
+Develop an internal diagnostics component that can monitor:
+
+- Round-trip time.
+- Jitter.
+- Packet loss.
+- Upload bitrate.
+- Download bitrate.
+- Frames per second.
+- Video resolution.
+- Connection state.
+- Network quality.
+- Reconnection count.
+
+Use WebRTC statistics and supported LiveKit APIs.
+
+Do not expose sensitive diagnostic information unnecessarily.
+
+## Reconnection strategy
+
+Implement:
+
+- Connection-state monitoring.
+- Automatic reconnection where supported.
+- Graceful network recovery.
+- User-friendly reconnecting states.
+- Duplicate connection prevention.
+- Participant cleanup after unexpected disconnection.
+
+Avoid infinite reconnect loops.
+
+Use bounded retry strategies and sensible timeouts.
+
+## Testing
+
+Test under:
+
+- Normal broadband.
+- Limited bandwidth.
+- High latency.
+- Packet loss.
+- Wi-Fi interruptions.
+- Mobile hotspot conditions.
+- UDP-restricted networks.
+- TURN-relayed connectivity.
+
+Document observed performance rather than claiming guaranteed latency.
+
+---
+
+# 8. SECURITY-FIRST ENGINEERING
+
+Security is the highest-priority requirement.
+
+Do not postpone security until the end of development.
+
+Perform a threat model before implementation and update it as architecture evolves.
+
+Use OWASP Top 10 as a baseline, together with relevant API security and WebRTC security considerations.
+
+## A. Authentication and authorization
+
+The initial application should not require permanent user registration.
+
+However, temporary access must still be secure.
+
+Implement:
+
+- Cryptographically secure random invitation secrets.
+- Server-side token generation.
+- Short-lived participant access tokens.
+- Strict role-based permissions.
+- Host and participant authorization.
+- Room membership validation.
+- Token expiration.
+- Replay-resistant invitation design where appropriate.
+
+Never trust frontend-provided role information.
+
+Never expose server secrets in browser code.
+
+## B. Invitation security
+
+Invitation links must not be predictable.
+
+Implement:
+
+- High-entropy secrets.
+- Server-side validation.
+- Optional host admission.
+- Expiration.
+- Revocation.
+- Rate limiting.
+- Protection against brute-force attempts.
+- Protection against room enumeration.
+
+Do not treat a public room ID as an authorization credential.
+
+## C. API security
+
+Implement appropriate protections against:
+
+- Broken access control.
+- Injection.
+- Cross-site scripting.
+- Cross-site request forgery where applicable.
+- Server-side request forgery.
+- Security misconfiguration.
+- Unrestricted resource consumption.
+- Improper authentication.
+- Insecure API exposure.
+- Sensitive information disclosure.
+
+Use strict input validation.
+
+Use safe output rendering.
+
+Apply secure headers.
+
+Restrict CORS appropriately.
+
+Validate every server-side operation.
+
+## D. Secret management
+
+Keep all private credentials on the server.
+
+Examples:
+
+- LiveKit API secret.
+- Server-side signing credentials.
+- Infrastructure credentials.
+- Redis credentials, if used.
+
+Use environment variables and deployment secrets.
+
+Never commit secrets to GitHub.
+
+Create a `.env.example` containing variable names and safe placeholder descriptions, never actual secrets.
+
+## E. Rate limiting and abuse prevention
+
+Implement sensible limits for:
+
+- Room creation.
+- Invitation generation.
+- Token requests.
+- Join attempts.
+- Repeated failed authorization.
+- Resource-intensive API operations.
+
+Account for distributed deployment and multiple backend instances.
+
+Do not rely exclusively on process-local rate-limit counters in serverless deployments.
+
+## F. WebRTC security
+
+Use HTTPS and secure media transport.
+
+Evaluate:
+
+- DTLS-SRTP.
+- Secure signaling.
+- ICE configuration.
+- TURN credentials.
+- Network exposure.
+- Participant authorization.
+- Media access permissions.
+- E2EE feasibility.
+
+## G. End-to-end encryption
+
+Investigate whether LiveKit's supported E2EE implementation meets the product requirements.
+
+Evaluate:
+
+- Browser compatibility.
+- Group encryption.
+- Key generation.
+- Key distribution.
+- Key rotation.
+- Participant admission.
+- Late joining.
+- Screen sharing.
+- Key revocation.
+- Recovery behavior.
+
+Do not invent cryptographic algorithms.
+
+Do not claim E2EE if media is only protected by ordinary transport encryption.
+
+If E2EE cannot be completed reliably in an initial milestone, explain the limitations and do not misrepresent the security guarantees.
+
+## H. Security documentation
+
+Maintain:
+
+- `SECURITY.md`
+- `THREAT_MODEL.md`
+- `SECURITY_TEST_PLAN.md`
+- `DATA_RETENTION.md`
+
+Document assumptions, known risks, mitigations, and unresolved issues.
+
+Security vulnerabilities must block production release until appropriately resolved.
+
+---
+
+# 9. PRIVACY AND EPHEMERAL DATA MANAGEMENT
+
+The application should collect the minimum information necessary to operate.
+
+## Data that may exist temporarily
+
+- Room identifier.
+- Invitation authorization state.
+- Participant identity within the room.
+- Display name.
+- Participant role.
+- Connection state.
+- Temporary messaging content, if implemented.
+
+Do not store these permanently.
+
+## Data that should not be retained by the application
+
+- Video recordings.
+- Audio recordings.
+- Transcripts.
+- Permanent chat history.
+- Permanent participant profiles.
+- Permanent room history.
+- Unnecessary personal information.
+- Unnecessary analytics.
+
+## Room lifecycle
+
+Implement the following:
+
+1. Room creation.
+2. Invitation creation.
+3. Participant admission.
+4. Active session.
+5. Participant departure.
+6. Host termination.
+7. Room destruction.
+8. Automatic cleanup.
+
+The room must have an expiration policy.
+
+Use TTL-based cleanup where appropriate.
+
+Handle abandoned rooms and host disconnections.
+
+Do not rely exclusively on browser events to destroy rooms because browsers can crash, close unexpectedly, or lose network connectivity.
+
+Use backend-controlled cleanup.
+
+## Data retention honesty
+
+Distinguish between:
+
+- Application-level data.
+- Media transport.
+- Temporary infrastructure state.
+- Provider operational logs.
+- Network metadata.
+
+Verify the actual retention policies of Vercel, the SFU provider, TURN infrastructure, and any other external service.
+
+Do not promise absolute zero retention unless it has been independently established.
+
+---
+
+# 10. USER INTERFACE AND DESIGN SYSTEM
+
+The UI must be minimal, polished, modern, responsive, and distraction-free.
+
+The visual experience should prioritize the video conversation.
+
+Avoid unnecessary cards, excessive borders, decorative illustrations, complex navigation, and unnecessary animations.
+
+## Brand colors
+
+Primary blue:
+
+`#0187DF`
+
+Accent yellow:
+
+`#FACA07`
+
+Use blue for:
+
+- Primary brand identity.
+- Navigation accents.
+- Active states.
+- Links.
+- Selected interface elements.
+
+Use yellow for:
+
+- Primary action buttons.
+- Important call-to-action elements.
+- Interactive highlights.
+- Selected emphasis.
+
+Maintain sufficient text contrast.
+
+Do not use yellow as the default color for long text.
+
+## Typography
+
+Use:
+
+**Manrope**
+
+Typography hierarchy:
+
+- Page headings: Manrope Bold.
+- Section headings: Manrope Semibold.
+- Body: Manrope Regular.
+- Buttons: Manrope Bold or Semibold.
+- Metadata: Manrope Medium.
+
+Use a restrained and consistent type scale.
+
+## Button component
+
+Create a reusable, centralized button component.
+
+Primary buttons must have a raised 3D appearance.
+
+Visual requirements:
+
+- Yellow gradient.
+- Slightly rounded corners.
+- Visible lower shadow or depth.
+- Subtle pressed state.
+- Smooth hover transition.
+- Clear disabled state.
+- Proper keyboard focus.
+- Accessible contrast.
+
+The button should feel like a physical raised control without looking cartoonish.
+
+Use the brand yellow as the foundation of the gradient.
+
+Do not make every button visually dominant.
+
+Create appropriate secondary and destructive variants.
+
+The destructive End Call button should be visually distinct and must not use the primary yellow CTA treatment.
+
+## UI principles
+
+- Minimal.
+- Clean.
+- Consistent spacing.
+- Clear hierarchy.
+- Responsive.
+- Fast-loading.
+- Accessible.
+- Touch-friendly.
+- Smooth interactions.
+
+Prefer CSS transitions over unnecessary JavaScript animation libraries.
+
+Avoid layout shifts.
+
+Respect `prefers-reduced-motion`.
+
+---
+
+# 11. REQUIRED APPLICATION SCREENS
+
+Build the following screens.
+
+## A. Landing page
+
+Purpose: Create or join a video call.
+
+Elements:
+
+- Minimal brand header.
+- Clear product introduction.
+- Create Room button.
+- Join Room option.
+- Short privacy statement.
+- Responsive layout.
+
+Avoid marketing-heavy sections.
+
+The primary user action should be immediately obvious.
+
+## B. Room creation
+
+When a user creates a room:
+
+- Generate a secure room.
+- Assign the creator host permissions.
+- Generate an invitation link.
+- Display copy invitation action.
+- Allow the host to configure meeting or broadcast mode.
+- Allow admission preferences.
+
+Do not expose backend secrets.
+
+## C. Pre-join screen
+
+Before entering the room:
+
+- Request camera permission.
+- Request microphone permission.
+- Show local camera preview.
+- Provide microphone toggle.
+- Provide camera toggle.
+- Allow display-name entry.
+- Show device availability.
+- Provide Join Room button.
+
+Handle permission errors gracefully.
+
+## D. Main video calling interface
+
+The video calling interface is the most important screen.
+
+Prioritize video over decorative UI.
+
+Required functionality:
+
+- Participant video grid.
+- Active speaker indication.
+- Microphone status.
+- Camera status.
+- Participant count.
+- Connection status.
+- Microphone control.
+- Camera control.
+- Screen sharing where supported.
+- Participant management for host.
+- Invitation sharing.
+- Leave call.
+- End room for host.
+
+Controls must remain easy to access without obstructing video.
+
+## E. Waiting and admission screen
+
+When host approval is enabled:
+
+- Display waiting state.
+- Allow the participant to cancel.
+- Inform the host of join requests.
+- Approve or reject requests.
+- Handle expired requests.
+
+## F. Room ended screen
+
+After a room ends:
+
+- Clearly communicate that the session has ended.
+- Prevent new access using expired or revoked invitation credentials.
+- Provide a return-to-home action.
+- Do not display previous chat or participant history.
+
+---
+
+# 12. MOBILE-FIRST VIDEO EXPERIENCE
+
+Mobile browser experience is a major requirement, not a secondary optimization.
+
+The application must work well on Android and iOS browsers.
+
+## Full-screen mobile video
+
+When a participant opens the call on a mobile device, video should occupy the maximum available screen area.
+
+Implement:
+
+- Full-viewport video layout.
+- Appropriate `100dvh` handling.
+- Safe-area support for notches.
+- Minimal persistent controls.
+- Touch-friendly buttons.
+- Adaptive video grid.
+- Orientation changes.
+- Responsive participant layouts.
+
+Where browser support permits, offer a full-screen experience using the Fullscreen API.
+
+Do not assume fullscreen permission will always be available.
+
+## Mobile interaction
+
+- Controls should be thumb-friendly.
+- Avoid tiny icons.
+- Keep microphone and camera controls accessible.
+- Prevent accidental room termination.
+- Allow controls to fade or minimize when appropriate.
+- Keep important connection information accessible.
+- Avoid unnecessary scrolling during calls.
+
+## iOS and Android considerations
+
+Investigate:
+
+- Camera permission behavior.
+- Microphone permission behavior.
+- Backgrounding and foregrounding.
+- Screen wake behavior.
+- Autoplay restrictions.
+- Video playback attributes.
+- Browser-specific media limitations.
+- Orientation changes.
+- Device switching.
+
+Use native browser capabilities where possible.
+
+Do not promise uninterrupted background calling where browser restrictions prevent it.
+
+---
+
+# 13. COMPONENT AND CODE ARCHITECTURE
+
+Use a modular and maintainable structure.
+
+Separate:
+
+- UI components.
+- Business logic.
+- Room management.
+- Media management.
+- Security.
+- API operations.
+- Realtime event handling.
+- Device management.
+- Network monitoring.
+
+Suggested initial structure:
+
+```text
+src/
+├── app/
+│   ├── page.tsx
+│   ├── create-room/
+│   ├── join/
+│   ├── room/
+│   └── api/
+│
+├── components/
+│   ├── ui/
+│   ├── layout/
+│   ├── video/
+│   ├── controls/
+│   ├── participants/
+│   └── room/
+│
+├── features/
+│   ├── room-management/
+│   ├── media-management/
+│   ├── participant-management/
+│   ├── invitation/
+│   ├── messaging/
+│   └── network-monitoring/
+│
+├── hooks/
+├── lib/
+│   ├── livekit/
+│   ├── security/
+│   ├── validation/
+│   └── utilities/
+│
+├── server/
+│   ├── services/
+│   ├── authorization/
+│   └── cleanup/
+│
+├── types/
+├── styles/
+└── tests/
+```
+
+Adapt the structure when there is a clear engineering reason.
+
+Do not create empty folders or unnecessary abstractions.
+
+## Code quality requirements
+
+- TypeScript strict mode.
+- Strong type definitions.
+- Reusable components.
+- Small and focused functions.
+- Clear separation of server and client code.
+- Consistent naming.
+- Explicit error handling.
+- No unnecessary `any`.
+- No duplicated business logic.
+- No unnecessary global state.
+- No hardcoded secrets.
+- No excessive dependencies.
+
+Use comments to explain non-obvious decisions, not every line.
+
+---
+
+# 14. TESTING AND QUALITY ASSURANCE
+
+Testing is mandatory.
+
+Do not mark a feature complete because its interface looks correct.
+
+Verify actual functionality.
+
+## Unit tests
+
+Test:
+
+- Room creation rules.
+- Invitation validation.
+- Token authorization.
+- Expiration logic.
+- Permission checks.
+- Input validation.
+- Cleanup logic.
+- Network state handling.
+
+## Integration tests
+
+Test:
+
+- Room creation and joining.
+- Token generation.
+- Unauthorized joining.
+- Host approval.
+- Participant removal.
+- Room termination.
+- Expired invitations.
+- Cleanup after unexpected disconnects.
+
+## Browser tests
+
+Use Playwright where appropriate.
+
+Test:
+
+- Landing page.
+- Room creation.
+- Pre-join flow.
+- Camera and microphone controls.
+- Participant interface.
+- Mobile layout.
+- Error handling.
+- Room termination.
+
+Remember that browser automation alone cannot prove real-world WebRTC performance.
+
+Use actual browser sessions and devices for media testing.
+
+## Security tests
+
+Perform:
+
+- Authorization testing.
+- Input validation testing.
+- Rate-limit testing.
+- Token expiration testing.
+- Invitation enumeration resistance testing.
+- Secret exposure checks.
+- Dependency vulnerability scanning.
+- Security-header checks.
+- Cross-origin checks.
+- Room isolation testing.
+
+## Performance tests
+
+Measure:
+
+- Initial page load.
+- JavaScript bundle size.
+- Media connection establishment.
+- Connection recovery.
+- CPU usage.
+- Memory usage.
+- Network consumption.
+- Video quality adaptation.
+
+Use realistic participant counts.
+
+Do not fabricate successful test results.
+
+---
+
+# 15. DEVELOPMENT AND DEPLOYMENT STRATEGY
+
+The project should initially use GitHub and Vercel.
+
+## GitHub
+
+- Maintain clean commit history.
+- Use feature branches.
+- Protect the main branch.
+- Keep `.gitignore` correct.
+- Never commit credentials.
+- Add meaningful commit messages.
+- Run tests before merging.
+
+## Vercel
+
+Use Vercel for:
+
+- Next.js frontend.
+- Suitable server-side application routes.
+- Environment configuration.
+- Preview deployments.
+- Production deployment.
+
+## Media infrastructure
+
+Deploy LiveKit separately when required.
+
+Evaluate:
+
+- Network connectivity.
+- UDP ports.
+- TURN configuration.
+- TLS.
+- Firewall rules.
+- Server capacity.
+- Geographic placement.
+- Monitoring.
+- Provider retention policies.
+
+Do not assume that a locally working media connection will work in production.
+
+Document all infrastructure requirements.
+
+## Environment configuration
+
+Create:
+
+`.env.example`
+
+Document:
+
+- Required environment variables.
+- Optional environment variables.
+- Which variables are server-only.
+- Which variables may be exposed to the browser.
+- How to configure development and production.
+
+Never place private keys in `NEXT_PUBLIC_` variables.
+
+---
+
+# 16. STEP-BY-STEP EXECUTION PROTOCOL
+
+This section is mandatory.
+
+Do not attempt to implement the entire application in one response or one enormous coding operation.
+
+Work in independent, testable milestones.
+
+## Phase 0 — Repository and environment audit
+
+Tasks:
+
+1. Inspect the existing GitHub repository.
+2. Inspect the current working directory.
+3. Identify existing files and configuration.
+4. Identify the development environment.
+5. Audit dependencies and licenses.
+6. Evaluate the architecture.
+7. Identify deployment limitations.
+8. Prepare the technical decision document.
+
+Deliverables:
+
+- `PROJECT_AUDIT.md`
+- `ARCHITECTURE.md`
+- `TECH_STACK.md`
+- `DEPENDENCY_AUDIT.md`
+- `IMPLEMENTATION_ROADMAP.md`
+
+Do not start implementation until the audit is complete.
+
+## Phase 1 — Security architecture
+
+Tasks:
+
+1. Create a threat model.
+2. Define the trust boundaries.
+3. Design room authorization.
+4. Design invitation security.
+5. Design token generation.
+6. Define data-retention rules.
+7. Define rate limits.
+8. Identify security risks.
+
+Deliverables:
+
+- `THREAT_MODEL.md`
+- `SECURITY.md`
+- `DATA_RETENTION.md`
+
+Resolve critical architectural security issues before building the application.
+
+## Phase 2 — Project foundation
+
+Tasks:
+
+1. Initialize Next.js.
+2. Configure TypeScript.
+3. Configure Tailwind CSS.
+4. Add Manrope typography.
+5. Establish the design system.
+6. Create the reusable button component.
+7. Configure linting.
+8. Configure testing.
+9. Create environment configuration.
+10. Verify the application builds.
+
+Deliverable: A clean and functional application foundation.
+
+## Phase 3 — Basic browser media prototype
+
+Tasks:
+
+1. Implement camera access.
+2. Implement microphone access.
+3. Display local video.
+4. Handle permission errors.
+5. Understand and test basic WebRTC connectivity.
+6. Test two browser participants.
+7. Document ICE and TURN behavior.
+
+Deliverable: Working browser media prototype.
+
+## Phase 4 — SFU integration
+
+Tasks:
+
+1. Set up LiveKit.
+2. Configure server credentials.
+3. Implement backend token generation.
+4. Connect browser clients.
+5. Publish media.
+6. Subscribe to remote media.
+7. Handle participant events.
+8. Test disconnect and reconnection.
+
+Deliverable: Working multiparty media infrastructure.
+
+## Phase 5 — Ephemeral room system
+
+Tasks:
+
+1. Implement secure room creation.
+2. Generate invitation credentials.
+3. Implement participant admission.
+4. Implement host permissions.
+5. Implement temporary room state.
+6. Implement TTL and expiration.
+7. Implement explicit room destruction.
+8. Implement abandoned-room cleanup.
+
+Deliverable: Secure ephemeral room lifecycle.
+
+## Phase 6 — Main UI implementation
+
+Tasks:
+
+1. Landing page.
+2. Create room.
+3. Join room.
+4. Pre-join screen.
+5. Video grid.
+6. Participant controls.
+7. Host controls.
+8. Waiting screen.
+9. Ended screen.
+
+Deliverable: Complete functional calling interface.
+
+## Phase 7 — Mobile experience
+
+Tasks:
+
+1. Implement responsive layouts.
+2. Implement full-screen video presentation.
+3. Add safe-area handling.
+4. Optimize touch interactions.
+5. Test orientation changes.
+6. Test mobile camera and microphone permissions.
+7. Test Android and iOS browsers.
+
+Deliverable: Mobile-ready browser application.
+
+## Phase 8 — Performance engineering
+
+Tasks:
+
+1. Configure adaptive streaming.
+2. Evaluate simulcast.
+3. Implement network monitoring.
+4. Optimize video subscription.
+5. Implement audio-first fallback.
+6. Test low-bandwidth conditions.
+7. Test TURN relay.
+8. Measure resource consumption.
+
+Deliverable: Network-resilient calling application.
+
+## Phase 9 — Security verification
+
+Tasks:
+
+1. Review the complete threat model.
+2. Test all authorization boundaries.
+3. Test room isolation.
+4. Verify token expiration.
+5. Test invitation revocation.
+6. Audit dependencies.
+7. Verify secret handling.
+8. Verify data cleanup.
+9. Evaluate E2EE implementation.
+10. Complete security documentation.
+
+Deliverable: Security-reviewed application.
+
+## Phase 10 — Production readiness
+
+Tasks:
+
+1. Configure production infrastructure.
+2. Configure environment variables.
+3. Configure deployment.
+4. Run automated tests.
+5. Run browser compatibility tests.
+6. Perform multi-participant tests.
+7. Perform load tests.
+8. Verify privacy behavior.
+9. Document operational procedures.
+10. Prepare release checklist.
+
+Deliverable: Production-ready release candidate.
+
+---
+
+# 17. HOW YOU MUST WORK WITH ME
+
+Follow these communication and implementation rules.
+
+### Rule 1: One milestone at a time
+
+Do not move to the next major phase until the current phase has been implemented, tested, and documented.
+
+### Rule 2: Inspect before modifying
+
+Before editing any existing file, inspect its contents and understand its purpose.
+
+Do not overwrite existing work without understanding its impact.
+
+### Rule 3: Explain major decisions
+
+Before introducing a major dependency, service, architectural change, or paid infrastructure requirement, explain why it is necessary.
+
+### Rule 4: Implement, don't just recommend
+
+When a feature is approved, implement it in the actual project.
+
+Do not substitute a theoretical explanation for working code.
+
+### Rule 5: Test every milestone
+
+After implementation:
+
+- Run lint.
+- Run type checking.
+- Run relevant unit tests.
+- Run relevant integration tests.
+- Run build verification.
+
+Report actual outcomes.
+
+### Rule 6: No fake completion
+
+Never say a feature is complete if it has only been partially implemented.
+
+Distinguish between:
+
+- Implemented.
+- Tested.
+- Partially implemented.
+- Not implemented.
+- Blocked.
+
+### Rule 7: Avoid unnecessary dependencies
+
+Every new dependency must have a clear purpose.
+
+Prefer native capabilities and maintained open-source libraries.
+
+### Rule 8: Maintain documentation
+
+Update the architecture and technical documentation whenever implementation decisions change.
+
+### Rule 9: Security is a release gate
+
+Do not bypass a security check simply to finish a milestone faster.
+
+### Rule 10: Stop at milestone boundaries
+
+After completing each phase, provide a concise report containing:
+
+1. What was implemented.
+2. Files created or modified.
+3. Architectural decisions.
+4. Dependencies introduced.
+5. Tests performed.
+6. Test results.
+7. Security considerations.
+8. Outstanding issues.
+9. Next milestone.
+
+Then wait for my approval before starting the next major phase.
+
+You may perform small corrective changes within the current approved phase without repeatedly asking for permission.
+
+---
+
+# 18. DEFINITION OF DONE
+
+The project should not be considered complete until all applicable criteria have been verified.
+
+## Functionality
+
+- Users can create rooms.
+- Users can share invitation links.
+- Participants can join.
+- Meeting mode works.
+- Broadcast mode works.
+- Audio and video controls work.
+- Host permissions work.
+- Room termination works.
+- Abandoned rooms are cleaned up.
+
+## Privacy
+
+- No recording.
+- No transcription.
+- No permanent chat history.
+- No permanent participant profiles.
+- No unnecessary analytics.
+- Application-level temporary data is cleaned up.
+- Provider retention behavior is documented.
+
+## Security
+
+- Server secrets remain private.
+- Tokens expire.
+- Invitations are secure.
+- Authorization is enforced server-side.
+- Room isolation works.
+- Rate limiting works.
+- Security testing is documented.
+- Critical vulnerabilities are resolved.
+
+## Performance
+
+- Media connections work across supported browsers.
+- Adaptive quality works where supported.
+- Reconnection is handled.
+- Low-bandwidth behavior is tested.
+- Audio remains prioritized.
+- Resource consumption is measured.
+
+## User experience
+
+- UI is minimal.
+- Mobile video occupies the maximum available viewport.
+- Controls are accessible.
+- Manrope is consistently applied.
+- Brand colors are consistent.
+- Primary buttons have the required raised yellow-gradient appearance.
+- Interactions are smooth.
+- Error states are understandable.
+
+---
+
+# 19. YOUR FIRST TASK
+
+Do not start coding immediately.
+
+Start with Phase 0.
+
+Your first response must contain:
+
+1. Repository audit findings.
+2. Whether the supplied repository is relevant.
+3. Proposed final architecture.
+4. Technology and dependency decisions.
+5. Security architecture overview.
+6. Hosting and infrastructure requirements.
+7. Identified risks and technical limitations.
+8. A realistic implementation roadmap.
+
+Clearly distinguish verified findings from assumptions.
+
+If you cannot access the supplied GitHub repository, tell me instead of inventing findings.
+
+After presenting the audit and architecture, wait for my approval.
+
+Once approved, begin implementation one milestone at a time.
+
+**Remember: We are building a privacy-first real-time communication product, not merely a video calling UI. Reliability, security, network engineering, and honest privacy guarantees are the foundation of this project.**

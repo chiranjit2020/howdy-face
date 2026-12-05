@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets and local-only runtime files
+.env
+.env.*
+!.env.example
+.lan/
+
+# test output
+playwright-report/
+test-results/

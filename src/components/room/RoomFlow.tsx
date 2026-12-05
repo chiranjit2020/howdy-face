@@ -1,0 +1,155 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DisconnectReason } from "livekit-client";
+import { Button } from "@/components/ui/Button";
+import { parseFragment } from "@/lib/fragment";
+import type { Role, RoomMode } from "@/lib/validation";
+import { CallView } from "./CallView";
+import { PreJoin, type JoinChoice } from "./PreJoin";
+import { StatusScreen } from "./StatusScreen";
+
+type Stage =
+  | { kind: "loading" }
+  | { kind: "invalid" }
+  | { kind: "insecure" }
+  | { kind: "prejoin" }
+  | { kind: "call"; token: string; role: Role; mode: RoomMode; choice: JoinChoice }
+  | { kind: "left" }
+  | { kind: "removed" }
+  | { kind: "ended" }
+  | { kind: "failed"; message: string };
+
+interface Secrets {
+  invite?: string;
+  host?: string;
+  mode?: RoomMode;
+}
+
+const hostKey = (roomId: string) => `howdy:host:${roomId}`;
+
+export function RoomFlow({ roomId }: { roomId: string }) {
+  const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  const [secrets, setSecrets] = useState<Secrets>({});
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+
+  // Read secrets from the fragment once. The host secret moves to sessionStorage
+  // and is removed from the address bar, so the visible URL is always the guest
+  // invite and is safe to copy or show on screen.
+  useEffect(() => {
+    const frag = parseFragment(window.location.hash);
+    let host = frag.host;
+    if (host) sessionStorage.setItem(hostKey(roomId), host);
+    else host = sessionStorage.getItem(hostKey(roomId)) ?? undefined;
+    if (frag.host && frag.invite) {
+      const clean = `#i=${frag.invite}&m=${frag.mode === "broadcast" ? "b" : "m"}`;
+      history.replaceState(null, "", window.location.pathname + clean);
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of browser-only state
+    setSecrets({ invite: frag.invite, host, mode: frag.mode });
+    if (!window.isSecureContext) setStage({ kind: "insecure" });
+    else if (!frag.invite && !host) setStage({ kind: "invalid" });
+    else setStage({ kind: "prejoin" });
+  }, [roomId]);
+
+  async function join(choice: JoinChoice) {
+    const secret = secrets.host ?? secrets.invite;
+    if (!secret) return;
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret, displayName: choice.displayName }),
+      });
+      if (res.status === 410) return setStage({ kind: "ended" });
+      if (res.status === 404) return setStage({ kind: "invalid" });
+      if (res.status === 409) throw new Error("This room is full.");
+      if (res.status === 429) throw new Error("Too many attempts. Wait a minute and try again.");
+      if (!res.ok) throw new Error("Couldn't join. Check the name and try again.");
+      const data = (await res.json()) as { token: string; role: Role; mode: RoomMode };
+      setStage({ kind: "call", token: data.token, role: data.role, mode: data.mode, choice });
+    } catch (e) {
+      setJoinError((e as Error).message);
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  function onDisconnected(reason?: DisconnectReason) {
+    if (reason === DisconnectReason.ROOM_DELETED) {
+      sessionStorage.removeItem(hostKey(roomId));
+      setStage({ kind: "ended" });
+    } else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setStage({ kind: "removed" });
+    else if (reason === DisconnectReason.CLIENT_INITIATED) setStage({ kind: "left" });
+    else setStage({ kind: "failed", message: "The connection to the room was lost." });
+  }
+
+  switch (stage.kind) {
+    case "loading":
+      return <div className="app-shell" />;
+    case "insecure":
+      return (
+        <StatusScreen
+          title="Secure connection needed"
+          message="Browsers only allow camera and microphone on https pages. Open this link with https://."
+        />
+      );
+    case "invalid":
+      return <StatusScreen title="Link not valid" message="This invite link is incomplete, expired, or the room no longer exists." />;
+    case "prejoin": {
+      const isHost = !!secrets.host;
+      return (
+        <PreJoin
+          isHost={isHost}
+          willPublish={isHost || secrets.mode !== "broadcast"}
+          busy={joining}
+          error={joinError}
+          onJoin={join}
+        />
+      );
+    }
+    case "call":
+      return (
+        <CallView
+          roomId={roomId}
+          token={stage.token}
+          role={stage.role}
+          mode={stage.mode}
+          choice={stage.choice}
+          hostSecret={stage.role === "host" ? secrets.host : undefined}
+          onDisconnected={onDisconnected}
+        />
+      );
+    case "left":
+      return (
+        <StatusScreen
+          title="You left the call"
+          message="The room stays open for the others until it ends."
+          action={
+            <Button variant="primary" onClick={() => setStage({ kind: "prejoin" })}>
+              Rejoin
+            </Button>
+          }
+        />
+      );
+    case "removed":
+      return <StatusScreen title="Removed from the room" message="The host removed you from this call." />;
+    case "ended":
+      return <StatusScreen title="This room has ended" message="The call is over and the room has been deleted. Its link no longer works." />;
+    case "failed":
+      return (
+        <StatusScreen
+          title="Disconnected"
+          message={stage.message}
+          action={
+            <Button variant="primary" onClick={() => setStage({ kind: "prejoin" })}>
+              Try again
+            </Button>
+          }
+        />
+      );
+  }
+}

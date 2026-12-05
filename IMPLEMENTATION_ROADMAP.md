@@ -1,0 +1,59 @@
+# Implementation Roadmap
+
+Date: 2026-12-05. Each phase ends with lint, typecheck, tests and build, a report, and **your approval** before the next phase starts.
+
+## Phases
+
+| # | Phase | Main outputs | Exit criteria (verified, not assumed) | Needs from you |
+|---|---|---|---|---|
+| 0 | Audit (this) | 5 docs | You approve the architecture | Answers to the Open Decisions below |
+| 1 | Security architecture | `THREAT_MODEL.md`, `SECURITY.md`, `DATA_RETENTION.md` | Every trust boundary has listed threats and controls. Rate-limit table. Retention table per provider, with sources. | — |
+| 2 | Foundation | Next.js app, Tailwind tokens, Manrope, `Button` (primary 3D yellow / secondary / destructive), ESLint, Vitest, Playwright, `.env.example`, `.gitignore`, CI workflow, security headers | `npm run lint && typecheck && test && build` pass. First commit pushed on a feature branch. Branch protection on. | GitHub push permission, license choice |
+| 3 | Browser media prototype | Device and permission module (all error cases), local preview, **in-page loopback** RTCPeerConnection with `getStats` readout, notes on ICE/TURN behaviour | Unit tests for error mapping. Playwright with fake devices. Manual run on Chrome, Firefox, Safari. | Test devices (phone) |
+| 4 | SFU integration | LiveKit Cloud project, token route, room connect/publish/subscribe, participant events, reconnect state machine | Two real browsers in one room. Disconnect/reconnect observed and documented. Token tests. | LiveKit Cloud account + keys (free) |
+| 5 | Ephemeral room system | Room create, invites (fragment), admission queue, host actions, rotation, webhooks, TTL cleanup, Redis wrapper, rate limiting | Integration tests: unauthorised join, expired/rotated invite, removal, termination, webhook-lost TTL cleanup | Upstash account + token (free) |
+| 6 | Main UI | Landing, create, pre-join, call grid, controls, host panel, waiting, ended | Playwright flows. Manual multi-person call. | — |
+| 7 | Mobile | `100dvh`/safe-area layout, fullscreen, wake lock, orientation, touch targets | Real iOS Safari + Android Chrome sessions, results documented | iPhone + Android access |
+| 8 | Performance | Simulcast layers, adaptive stream, dynacast, audio-first fallback, diagnostics panel, bundle analysis | Throttled-network tests (Chrome DevTools / OS-level shaping) with observed numbers. TURN-only test. | — |
+| 9 | Security verification | Authorisation/isolation tests, header and secret checks, dependency audit, **E2EE evaluation + implementation if viable**, `SECURITY_TEST_PLAN.md` | All high/critical issues closed or explicitly accepted by you | E2EE go/no-go |
+| 10 | Production readiness | Production infra (Cloud or self-hosted LiveKit), env config, runbook, release checklist, load test | Multi-participant and cross-browser matrix passed. Privacy behaviour verified. | Hosting/plan decisions, domain |
+
+### 2026-12-05: LAN prototype built ahead of Phases 1–5 (at the user's request)
+
+A working local-network prototype now exists (see `README.md`). It uses the **planned** stack and boundaries: Next.js route handlers mint short-lived LiveKit tokens, roles are server-derived, secrets are fragment-only and hashed, and LiveKit is the SFU. Production can therefore build on it rather than replace it. What it deliberately simplifies:
+
+- Self-hosted LiveKit on the same machine, with signaling proxied over one self-signed HTTPS origin (`server.mjs`).
+- In-memory store and rate limits behind an `EphemeralStore` interface (to be swapped for a shared TTL store).
+- No waiting room, invite rotation, diagnostics or E2EE.
+
+The phases below still apply. Phases 2–4 shrink to hardening and filling gaps (CI, branch protection, Vercel deployment path) rather than building from scratch.
+
+### Adjustment to the brief, with reason
+
+**Phase 3 "two browser participants" uses a loopback connection (two peer connections in one page), not a throwaway signaling server.** A temporary P2P signaling service would be discarded in Phase 4 and adds attack surface. A loopback gives the same insight into ICE candidates, DTLS, codecs and `getStats`. Real two-browser testing then happens in Phase 4 through LiveKit. Tell me if you want a real P2P prototype anyway.
+
+## Open decisions (needed before the listed phase)
+
+| # | Decision | My recommendation | Needed by |
+|---|---|---|---|
+| D1 | License for the public `gitussr/hf` repo | MIT, or keep it private/unlicensed if commercial plans are unclear | Phase 2 |
+| D2 | Product name / branding in UI | "Howdy Face" (folder name), please confirm | Phase 2 |
+| D3 | SFU for development | LiveKit Cloud **Build** (free) | Phase 4 |
+| D4 | SFU for production | Self-hosted LiveKit (best privacy control). Decide after Phase 8 measurements. | Phase 10 |
+| D5 | Ephemeral store | Upstash Redis free tier, behind a swappable interface | Phase 5 |
+| D6 | Room hard lifetime | 4 hours max, closed after 2 min empty | Phase 5 |
+| D7 | Host-disconnect behaviour | 2-min grace. Then a meeting continues without host controls and a broadcast ends. | Phase 5 |
+| D8 | Max participants (meeting / broadcast) | 12 / 100 (the free-tier concurrency cap is 100) | Phase 5 |
+| D9 | Text chat (ephemeral, data channel, never stored) | Out of scope for v1 | Phase 6 |
+
+## Known risks and technical limitations
+
+1. **SFU sees media without E2EE.** Until Phase 9 delivers tested E2EE, the honest claim is "encrypted in transit". LiveKit's built-in E2EE uses a shared room key. Per-participant revocation needs a custom key provider. Signaling is never E2EE [V].
+2. **Provider retention is outside our control.** LiveKit Cloud keeps telemetry for up to 60 days as controller [V]. Vercel keeps runtime logs for 1 h–1 day by plan [V], and edge/firewall metadata is unverified. "No data kept" can only be claimed about **our application data**.
+3. **Free-tier limits:** 5,000 LiveKit participant-minutes and 100 concurrent per month, 500K Upstash commands per month [V]. Admission polling and rate limiting use commands, so this must be monitored.
+4. **iOS Safari:** no Fullscreen API for arbitrary elements, background tabs suspend camera and mic, autoplay rules apply [A]. A background call cannot be promised.
+5. **Restrictive networks:** UDP-blocked networks need TURN over TLS on port 443. This works on LiveKit Cloud [A]. Self-hosting needs it configured explicitly.
+6. **Automated tests cannot prove media quality.** Playwright uses fake devices. Real-device sessions are required and their results will be reported as observed.
+7. **Vercel Hobby is non-commercial [A].** A commercial launch needs Pro.
+8. **Reusable invite links** can be forwarded. Mitigations are host approval, rotation, caps and expiry. Per-person single-use links are a possible later option.
+9. **Public repo:** any committed secret must be treated as leaked.

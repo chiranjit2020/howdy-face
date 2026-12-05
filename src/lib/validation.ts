@@ -1,0 +1,27 @@
+import { z } from "zod";
+
+// base64url, length matches the generators in server/secrets.ts
+export const roomIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+export const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const identitySchema = z.string().regex(/^[a-z]{1,8}_[A-Za-z0-9_-]{11,22}$/);
+
+export const roomModeSchema = z.enum(["meeting", "broadcast"]);
+export type RoomMode = z.infer<typeof roomModeSchema>;
+export type Role = "host" | "participant" | "viewer";
+
+/** Trims, strips control and bidi-override characters, collapses whitespace. */
+export function sanitizeDisplayName(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export const displayNameSchema = z
+  .string()
+  .transform(sanitizeDisplayName)
+  .pipe(z.string().min(1, "Enter a name").max(40, "Name is too long"));
+
+export const createRoomBody = z.object({ mode: roomModeSchema }).strict();
+export const joinRoomBody = z.object({ secret: secretSchema, displayName: displayNameSchema }).strict();
+export const hostActionBody = z.object({ hostSecret: secretSchema }).strict();
