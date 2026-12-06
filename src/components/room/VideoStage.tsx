@@ -13,15 +13,12 @@ interface Props {
   /** Your own camera from the join page, shown full size until the call connects. */
   preview: MediaStream | null;
   previewName: string;
-  canRemove: boolean;
-  isHost: (p: Participant) => boolean;
-  onRemove: (identity: string) => void;
   emptyText: string;
 }
 
 const key = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}:${t.source}`;
 
-export function VideoStage({ tracks, preview, previewName, canRemove, isHost, onRemove, emptyText }: Props) {
+export function VideoStage({ tracks, preview, previewName, emptyText }: Props) {
   const portrait = usePortrait();
   const screen = tracks.find((t) => t.source === Track.Source.ScreenShare && isTrackReference(t));
   const cameras = tracks.filter((t) => t.source === Track.Source.Camera);
@@ -31,7 +28,6 @@ export function VideoStage({ tracks, preview, previewName, canRemove, isHost, on
       key={key(t)}
       trackRef={t}
       compact={compact}
-      onRemove={canRemove && !t.participant.isLocal && !isHost(t.participant) ? () => onRemove(t.participant.identity) : undefined}
     />
   );
 
@@ -106,7 +102,7 @@ function Avatar({ name, compact }: { name: string; compact: boolean }) {
   );
 }
 
-function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean; onRemove?: () => void }) {
+function Tile({ trackRef, compact }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean }) {
   const p = trackRef.participant;
   const speaking = useIsSpeaking(p);
   const videoMuted = useIsMuted(trackRef);
@@ -143,15 +139,6 @@ function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlace
         <span className="truncate">{label}</span>
         {speaking && !isScreen && <Sparks className="shrink-0 text-sun-hover" />}
       </span>
-      {onRemove && !isScreen && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="btn glass absolute right-2.5 top-2.5 min-h-0 px-3 py-1.5 text-xs text-danger opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-        >
-          Remove
-        </button>
-      )}
     </div>
   );
 }
