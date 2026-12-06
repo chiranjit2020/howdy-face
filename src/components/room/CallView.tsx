@@ -211,9 +211,20 @@ function CallInner({
         onSwap={() => setSwapped(!swapped)}
       />
 
+      {/* The HowdyFace bubble in the corner: stays when the controls fade. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static icon; no resizing needed */}
+      <img
+        src="/icons/icon-192.png"
+        alt="HowdyFace"
+        width={28}
+        height={28}
+        className="pointer-events-none absolute left-4 z-20 size-7 drop-shadow-[0_1px_2px_rgb(0_0_0/0.35)]"
+        style={{ top: "calc(max(1rem, env(safe-area-inset-top)) + 0.25rem)" }}
+      />
+
       <div
         data-connection={connected ? "connected" : "connecting"}
-        className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-start justify-between p-4 ${fade}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-start justify-between p-4 pl-[3.25rem] ${fade}`}
         style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
       >
         <span

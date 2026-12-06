@@ -44,7 +44,10 @@ export function VideoStage({ tracks, preview, previewName, emptyText, controlsVi
   );
 
   const shell = "flex min-h-0 flex-1 gap-2 p-2";
-  const pad = { paddingTop: "max(0.5rem, env(safe-area-inset-top))", paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" };
+  // Video starts right at the top. Phones report the status bar as a "safe area" even inside
+  // the browser (where the address bar already sits above the page), which left an empty
+  // strip; only the small overlays on top keep clear of a notch.
+  const pad = { paddingTop: "0.5rem", paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" };
 
   // While connecting, you already see yourself: the same camera, no blink.
   if (cameras.length === 0 && !screen) {
