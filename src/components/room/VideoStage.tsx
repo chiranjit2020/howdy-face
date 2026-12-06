@@ -1,10 +1,17 @@
 "use client";
 
-import { isTrackReference, useIsMuted, useIsSpeaking, VideoTrack, type TrackReferenceOrPlaceholder } from "@livekit/components-react";
+import {
+  isTrackReference,
+  useIsMuted,
+  useIsSpeaking,
+  useSpeakingParticipants,
+  VideoTrack,
+  type TrackReferenceOrPlaceholder,
+} from "@livekit/components-react";
 import { ParticipantEvent, Track, type Participant } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MicOffIcon, Sparks } from "@/components/ui/icons";
-import { gridShape } from "./grid";
+import { bento } from "./grid";
 import { useFacesYou } from "./facing";
 import { useDisplayName } from "./names";
 import { initials, toneFor } from "./people";
@@ -31,6 +38,7 @@ export function VideoStage({ tracks, preview, previewName, emptyText, controlsVi
   const screen = tracks.find((t) => t.source === Track.Source.ScreenShare && isTrackReference(t));
   const cameras = tracks.filter((t) => t.source === Track.Source.Camera);
 
+  const featured = useFeatured(cameras);
   const tile = (t: TrackReferenceOrPlaceholder, compact = false, lift = false, variant: Variant = "grid") => (
     <Tile key={key(t)} trackRef={t} compact={compact} lift={lift} variant={variant} />
   );
@@ -100,16 +108,54 @@ export function VideoStage({ tracks, preview, previewName, emptyText, controlsVi
     );
   }
 
-  const { cols, rows } = gridShape(cameras.length, portrait);
-  const lastRow = (rows - 1) * cols;
+  // Three or more: bento. The speaker gets the big tile; the tiles keep their elements when
+  // they move, so nobody's video blinks when the speaker changes.
+  const ordered = [...cameras].sort((a, b) => (a.participant.identity === featured ? -1 : b.participant.identity === featured ? 1 : 0));
+  const rects = bento(ordered.length, portrait);
+  const place = new Map(ordered.map((c, i) => [key(c), rects[i]!]));
   return (
-    <div
-      className="grid min-h-0 flex-1 gap-2 p-2"
-      style={{ ...pad, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
-    >
-      {cameras.map((c, i) => tile(c, false, controlsVisible && i >= lastRow))}
+    <div className="relative min-h-0 flex-1" style={{ ...pad, paddingLeft: "0.25rem", paddingRight: "0.25rem" }}>
+      <div className="relative size-full">
+        {cameras.map((c) => {
+          const r = place.get(key(c))!;
+          return (
+            <div
+              key={key(c)}
+              className="absolute p-1"
+              style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }}
+            >
+              {tile(c, r.w * r.h < 0.2, controlsVisible && r.y + r.h > 0.999)}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
+}
+
+/**
+ * Who gets the big tile: the person speaking, never yourself. It moves at most every
+ * 3 seconds, so a quick "mm-hm" from someone else doesn't make the layout jump.
+ */
+function useFeatured(cameras: TrackReferenceOrPlaceholder[]): string | undefined {
+  const speaking = useSpeakingParticipants();
+  const [featured, setFeatured] = useState<string>();
+  const since = useRef(0);
+  const remote = cameras.filter((c) => !c.participant.isLocal).map((c) => c.participant.identity);
+  const speaker = speaking.find((p) => !p.isLocal && remote.includes(p.identity))?.identity;
+  const current = featured && remote.includes(featured) ? featured : remote[0];
+
+  useEffect(() => {
+    if (!speaker || speaker === current) return;
+    const wait = Math.max(0, 3000 - (Date.now() - since.current));
+    const t = setTimeout(() => {
+      since.current = Date.now();
+      setFeatured(speaker);
+    }, wait);
+    return () => clearTimeout(t);
+  }, [speaker, current]);
+
+  return current;
 }
 
 function PreviewTile({ stream }: { stream: MediaStream }) {

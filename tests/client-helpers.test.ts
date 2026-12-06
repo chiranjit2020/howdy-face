@@ -3,7 +3,7 @@ import { inviteUrl, parseFragment, pathFromInviteLink } from "@/lib/fragment";
 import { formatCode, normalizeCode } from "@/lib/invite-code";
 import { displayNameSchema } from "@/lib/validation";
 import { classifyMediaError } from "@/features/media-devices/errors";
-import { gridShape } from "@/components/room/grid";
+import { bento } from "@/components/room/grid";
 
 const secret = "a".repeat(43);
 const roomId = "b".repeat(22);
@@ -75,18 +75,40 @@ describe("media errors", () => {
   });
 });
 
-describe("grid shape", () => {
-  it("fits every tile", () => {
+describe("bento layout", () => {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  it("places everyone, with no overlaps and no gaps, upright and sideways", () => {
     for (const portrait of [true, false]) {
-      for (let n = 1; n <= 16; n++) {
-        const { cols, rows } = gridShape(n, portrait);
-        expect(cols * rows).toBeGreaterThanOrEqual(n);
+      for (let n = 1; n <= 12; n++) {
+        const rects = bento(n, portrait);
+        expect(rects).toHaveLength(n);
+        // No gaps: the areas add up to the whole stage, and nothing spills outside it.
+        expect(near(rects.reduce((s, r) => s + r.w * r.h, 0), 1)).toBe(true);
+        for (const r of rects) expect(r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= 1 + 1e-9 && r.y + r.h <= 1 + 1e-9).toBe(true);
+        // No overlaps.
+        for (let i = 0; i < n; i++)
+          for (let j = i + 1; j < n; j++) {
+            const [a, b] = [rects[i]!, rects[j]!];
+            const overlapW = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+            const overlapH = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+            expect(overlapW > 1e-9 && overlapH > 1e-9).toBe(false);
+          }
       }
     }
   });
-  it("stacks two people vertically on a portrait phone", () => {
-    expect(gridShape(2, true)).toEqual({ cols: 1, rows: 2 });
-    expect(gridShape(2, false)).toEqual({ cols: 2, rows: 1 });
+  it("gives the speaker the biggest tile: on top upright, on the left sideways", () => {
+    for (let n = 3; n <= 12; n++) {
+      for (const portrait of [true, false]) {
+        const [first, ...rest] = bento(n, portrait);
+        expect(rest.every((r) => r.w * r.h < first!.w * first!.h)).toBe(true);
+        expect(portrait ? first!.w : first!.h).toBe(1);
+      }
+    }
+  });
+  it("widens the last row instead of leaving a hole", () => {
+    // Upright, 3 others in 2 columns: two side by side, then one full width.
+    const rects = bento(4, true).slice(1);
+    expect(rects.map((r) => r.w)).toEqual([0.5, 0.5, 1]);
   });
 });
 
