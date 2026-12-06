@@ -30,6 +30,15 @@ export function grantFor(roomId: string, role: Role): VideoGrant {
 /** Signaling URL for browsers; undefined on the LAN, where it is the page's own origin. */
 export const publicLiveKitUrl = () => serverEnv().LIVEKIT_URL;
 
+/** For pages: known up front so the join page can warm up the connection (DNS, TLS) while the person types their name. */
+export function livekitUrlOrNull(): string | null {
+  try {
+    return publicLiveKitUrl() ?? null;
+  } catch {
+    return null; // misconfigured server: the join request reports it
+  }
+}
+
 export function roleFor(isHost: boolean, mode: RoomMode): Role {
   if (isHost) return "host";
   return mode === "broadcast" ? "viewer" : "participant";

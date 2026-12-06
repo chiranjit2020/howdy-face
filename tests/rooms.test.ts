@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { MemoryStore } = await import("@/server/store");
-const { authorizeHost, authorizeJoin, createRoom, endRoom, ROOM_MAX_LIFETIME_MS } = await import("@/server/rooms");
+const { authorizeCode, authorizeHost, authorizeJoin, createRoom, endRoom, ROOM_MAX_LIFETIME_MS } = await import("@/server/rooms");
+const { CODE_RE, modeFromCode } = await import("@/lib/invite-code");
 const { MemoryLimiter } = await import("@/server/rate-limit");
 const { grantFor, roleFor, mintToken, TOKEN_TTL_SECONDS } = await import("@/server/livekit");
 const { newSecret, hashSecret, secretMatches } = await import("@/server/secrets");
@@ -53,7 +54,8 @@ describe("room lifecycle", () => {
     const a = await createRoom("meeting", s);
     const b = await createRoom("meeting", s);
     expect(a.roomId).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(a.inviteSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(a.inviteSecret).toMatch(CODE_RE);
+    expect(a.hostSecret).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(new Set([a.roomId, b.roomId, a.inviteSecret, b.inviteSecret, a.hostSecret, b.hostSecret]).size).toBe(6);
   });
 
@@ -65,6 +67,51 @@ describe("room lifecycle", () => {
     expect(stored).not.toContain(r.hostSecret);
     expect(secretMatches(r.inviteSecret, hashSecret(r.inviteSecret))).toBe(true);
     expect(secretMatches(newSecret(), hashSecret(r.inviteSecret))).toBe(false);
+  });
+});
+
+describe("short invite codes", () => {
+  it("admits a guest by code alone, never as host", async () => {
+    const s = new MemoryStore();
+    const r = await createRoom("meeting", s);
+    expect(await authorizeCode(r.inviteSecret, s)).toMatchObject({ ok: true, isHost: false, room: { roomId: r.roomId } });
+  });
+
+  it("answers an unknown code exactly like a wrong secret", async () => {
+    const s = new MemoryStore();
+    await createRoom("meeting", s);
+    expect(await authorizeCode("abcdefghjkmn", s)).toEqual({ ok: false, reason: "unavailable" });
+  });
+
+  it("says ended, not invalid, once the host ends the call", async () => {
+    const s = new MemoryStore();
+    const r = await createRoom("meeting", s);
+    await endRoom(r.roomId, s);
+    expect(await authorizeCode(r.inviteSecret, s)).toEqual({ ok: false, reason: "ended" });
+  });
+
+  it("stops working when the room expires", async () => {
+    let now = 1_000;
+    const s = new MemoryStore(() => now);
+    const r = await createRoom("meeting", s, now);
+    now += ROOM_MAX_LIFETIME_MS;
+    expect((await authorizeCode(r.inviteSecret, s)).ok).toBe(false);
+  });
+
+  it("carries the mode in the first letter", async () => {
+    const s = new MemoryStore();
+    for (let i = 0; i < 40; i++) {
+      expect(modeFromCode((await createRoom("meeting", s)).inviteSecret)).toBe("meeting");
+      expect(modeFromCode((await createRoom("broadcast", s)).inviteSecret)).toBe("broadcast");
+    }
+  });
+
+  it("draws another code if one is already taken", async () => {
+    const s = new MemoryStore();
+    const taken = vi.spyOn(s, "putCode").mockResolvedValueOnce(false);
+    const r = await createRoom("meeting", s);
+    expect(taken).toHaveBeenCalledTimes(2);
+    expect((await authorizeCode(r.inviteSecret, s)).ok).toBe(true);
   });
 });
 

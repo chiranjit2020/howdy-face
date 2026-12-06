@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { DisconnectReason, Room } from "livekit-client";
 import { Button } from "@/components/ui/Button";
 import { usePreviewMedia } from "@/features/media-devices/usePreviewMedia";
-import { parseFragment } from "@/lib/fragment";
+import { inviteUrl, parseFragment } from "@/lib/fragment";
+import { modeFromCode } from "@/lib/invite-code";
 import type { Role, RoomMode } from "@/lib/validation";
 import { CallView } from "./CallView";
 import { PreJoin, type JoinChoice } from "./PreJoin";
@@ -31,8 +32,14 @@ interface Secrets {
 
 const hostKey = (roomId: string) => `howdy:host:${roomId}`;
 
-export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: string | null }) {
+/**
+ * One call visit. Opened either by room id (/r/{roomId}#…: the host, and links made before
+ * short codes) or by short code (/kmtp-wqrs-bhdz: guests). With a code the room id is
+ * learned from the join answer.
+ */
+export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: string; code?: string; livekitUrl: string | null }) {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  const [roomId, setRoomId] = useState(knownRoomId ?? "");
   const [secrets, setSecrets] = useState<Secrets>({});
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -45,23 +52,30 @@ export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: s
   const media = usePreviewMedia((stage.kind === "prejoin" || stage.kind === "call") && willPublish);
 
   // Read secrets from the fragment once. The host secret moves to sessionStorage
-  // and is removed from the address bar, so the visible URL is always the guest
-  // invite and is safe to copy or show on screen.
+  // and is removed from the address bar, so the address bar never shows it.
+  // Runs once per link. It reads the id from the link (never the one learned on joining),
+  // so joining doesn't re-run it.
   useEffect(() => {
+    if (code) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of browser-only state
+      setSecrets({ invite: code, mode: modeFromCode(code) });
+      setStage(window.isSecureContext ? { kind: "prejoin" } : { kind: "insecure" });
+      return;
+    }
+    if (!knownRoomId) return;
     const frag = parseFragment(window.location.hash);
     let host = frag.host;
-    if (host) sessionStorage.setItem(hostKey(roomId), host);
-    else host = sessionStorage.getItem(hostKey(roomId)) ?? undefined;
+    if (host) sessionStorage.setItem(hostKey(knownRoomId), host);
+    else host = sessionStorage.getItem(hostKey(knownRoomId)) ?? undefined;
     if (frag.host && frag.invite) {
       const clean = `#i=${frag.invite}&m=${frag.mode === "broadcast" ? "b" : "m"}`;
       history.replaceState(null, "", window.location.pathname + clean);
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of browser-only state
     setSecrets({ invite: frag.invite, host, mode: frag.mode });
     if (!window.isSecureContext) setStage({ kind: "insecure" });
     else if (!frag.invite && !host) setStage({ kind: "invalid" });
     else setStage({ kind: "prejoin" });
-  }, [roomId]);
+  }, [knownRoomId, code]);
 
   // Warm the connection (DNS, TLS) while the person is still on the join page.
   const serverUrl = livekitUrl ?? (typeof window === "undefined" ? "" : `wss://${window.location.host}`);
@@ -77,10 +91,10 @@ export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: s
     setJoining(true);
     setJoinError(null);
     try {
-      const res = await fetch(`/api/rooms/${roomId}/join`, {
+      const res = await fetch(code ? "/api/join" : `/api/rooms/${roomId}/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret, displayName: choice.displayName }),
+        body: JSON.stringify(code ? { code, displayName: choice.displayName } : { secret, displayName: choice.displayName }),
       });
       if (res.status === 410) return setStage({ kind: "ended" });
       if (res.status === 404) return setStage({ kind: "invalid" });
@@ -88,7 +102,8 @@ export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: s
       if (res.status === 429) throw new Error("Too many attempts. Wait a few minutes and try again");
       if (res.status === 503) throw new Error("HowdyFace is having trouble right now. Try again in a moment");
       if (!res.ok) throw new Error("Couldn't join. Check your name and try again");
-      const data = (await res.json()) as { token: string; url: string | null; role: Role; mode: RoomMode };
+      const data = (await res.json()) as { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string };
+      setRoomId(data.roomId);
       // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
       const url = data.url ?? `wss://${window.location.host}`;
       setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice });
@@ -133,6 +148,7 @@ export function RoomFlow({ roomId, livekitUrl }: { roomId: string; livekitUrl: s
         <CallView
           room={room}
           roomId={roomId}
+          inviteUrl={inviteUrl(window.location.origin, roomId, secrets.invite ?? "", stage.mode)}
           token={stage.token}
           serverUrl={stage.serverUrl}
           role={stage.role}

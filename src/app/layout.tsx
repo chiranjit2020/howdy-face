@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Manrope, Playfair_Display } from "next/font/google";
 import { connection } from "next/server";
+import { shareMetadata, siteUrl } from "@/lib/share-card";
 import "./globals.css";
 
 // next/font downloads Manrope at build time and serves it from this origin,
@@ -11,8 +12,8 @@ const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["500", "600
 const playfair = Playfair_Display({ subsets: ["latin"], weight: ["500"], style: ["italic"], variable: "--font-playfair" });
 
 export const metadata: Metadata = {
-  title: "HowdyFace",
-  description: "Private, temporary video rooms in your browser.",
+  metadataBase: siteUrl,
+  ...shareMetadata("HowdyFace", "Private video calls in your browser. No account, no app. Face-to-face, then gone."),
   robots: { index: false, follow: false },
 };
 

@@ -23,6 +23,8 @@ import { VideoStage } from "./VideoStage";
 interface Props {
   room: Room;
   roomId: string;
+  /** The link guests use, e.g. https://face.chiranjitkarmakar.com/kmtp-wqrs-bhdz */
+  inviteUrl: string;
   token: string;
   serverUrl: string;
   role: Role;
@@ -32,7 +34,7 @@ interface Props {
   onDisconnected: (reason?: DisconnectReason) => void;
 }
 
-export function CallView({ room, roomId, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
+export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
   return (
     <LiveKitRoom
       room={room}
@@ -45,7 +47,7 @@ export function CallView({ room, roomId, token, serverUrl, role, mode, choice, h
       onDisconnected={onDisconnected}
       className="call-shell relative flex flex-col bg-page"
     >
-      <CallInner roomId={roomId} role={role} mode={mode} choice={choice} hostSecret={hostSecret} />
+      <CallInner roomId={roomId} inviteUrl={inviteUrl} role={role} mode={mode} choice={choice} hostSecret={hostSecret} />
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
@@ -59,7 +61,7 @@ function roleOf(p: Participant): Role | undefined {
   }
 }
 
-function CallInner({ roomId, role, mode, choice, hostSecret }: { roomId: string; role: Role; mode: RoomMode; choice: JoinChoice; hostSecret?: string }) {
+function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { roomId: string; inviteUrl: string; role: Role; mode: RoomMode; choice: JoinChoice; hostSecret?: string }) {
   const connection = useConnectionState();
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
@@ -92,10 +94,11 @@ function CallInner({ roomId, role, mode, choice, hostSecret }: { roomId: string;
   }, [notice]);
 
   const share = useCallback(async () => {
-    const url = window.location.href; // the address bar only ever holds the guest invite
+    const url = inviteUrl;
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) {
-        await navigator.share({ title: "Join my HowdyFace call", url });
+        // Messaging apps put the text before the link, and the link unfolds into the HowdyFace card.
+        await navigator.share({ title: "HowdyFace", text: "Join my video call on HowdyFace", url });
         return;
       }
       await navigator.clipboard.writeText(url);
@@ -103,7 +106,7 @@ function CallInner({ roomId, role, mode, choice, hostSecret }: { roomId: string;
     } catch (e) {
       if ((e as Error).name !== "AbortError") setNotice("Couldn't copy. Copy the address bar instead");
     }
-  }, []);
+  }, [inviteUrl]);
 
   async function removeParticipant(identity: string) {
     if (!hostSecret) return;
