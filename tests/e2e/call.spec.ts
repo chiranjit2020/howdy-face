@@ -145,6 +145,62 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
 });
 
+test("the camera comes back after the phone stopped it in the background", async ({ browser }) => {
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  // Keep every camera track the page opens, so the test can kill them like a phone does.
+  await hostCtx.addInitScript(() => {
+    const w = window as unknown as { __tracks: MediaStreamTrack[] };
+    w.__tracks = [];
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const s = await gum(c);
+      w.__tracks.push(...s.getVideoTracks());
+      return s;
+    };
+  });
+  const host = await hostCtx.newPage();
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await expect.poll(() => liveVideos(host), { timeout: 20_000 }).toBe(1);
+
+  const setVisibility = (state: "hidden" | "visible") =>
+    host.evaluate((s) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => s === "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+
+  // Off to WhatsApp: the page is hidden and the phone stops the camera.
+  await setVisibility("hidden");
+  await host.evaluate(() => (window as unknown as { __tracks: MediaStreamTrack[] }).__tracks.forEach((t) => t.stop()));
+  const liveCameras = () =>
+    host.evaluate(() => (window as unknown as { __tracks: MediaStreamTrack[] }).__tracks.filter((t) => t.readyState === "live").length);
+  expect(await liveCameras()).toBe(0);
+
+  // Back in the call: the camera reopens and the self-view plays again, no refresh.
+  await setVisibility("visible");
+  await expect.poll(liveCameras, { timeout: 10_000 }).toBe(1);
+  await expect.poll(() => liveVideos(host), { timeout: 10_000 }).toBe(1);
+  await wake(host);
+  await expect(host.getByRole("button", { name: "Turn camera off" })).toBeVisible();
+
+  // Camera off releases the device (the light goes out); camera on opens it again.
+  await host.getByRole("button", { name: "Turn camera off" }).click();
+  await expect.poll(liveCameras, { timeout: 10_000 }).toBe(0);
+  await wake(host);
+  await host.getByRole("button", { name: "Turn camera on" }).click();
+  await expect.poll(liveCameras, { timeout: 10_000 }).toBe(1);
+  await expect.poll(() => liveVideos(host), { timeout: 10_000 }).toBe(1);
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await hostCtx.close();
+});
+
 test("a short link unfolds into the HowdyFace card in chat apps", async ({ page, request }) => {
   const html = await (await request.get("/abcd-efgh-jkmn")).text();
   expect(html).toContain('property="og:title" content="Join my video call on HowdyFace"');

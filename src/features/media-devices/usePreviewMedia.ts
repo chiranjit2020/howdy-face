@@ -3,6 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classifyMediaError, type MediaErrorKind } from "./errors";
 
+/**
+ * Camera and microphone settings, shared with the call: LiveKit reopens the devices with
+ * these when a phone has stopped them in the background.
+ */
+export const CAMERA_CONSTRAINTS: MediaTrackConstraints = { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } };
+export const MIC_CONSTRAINTS: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+
 export interface PreviewState {
   stream: MediaStream | null;
   camError: MediaErrorKind | null;
@@ -37,17 +44,13 @@ export function usePreviewMedia(enabled: boolean) {
       let camError: MediaErrorKind | null = null;
       let micError: MediaErrorKind | null = null;
       try {
-        const v = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-        });
+        const v = await navigator.mediaDevices.getUserMedia({ video: CAMERA_CONSTRAINTS });
         v.getTracks().forEach((t) => stream.addTrack(t));
       } catch (e) {
         camError = classifyMediaError(e);
       }
       try {
-        const a = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+        const a = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
         a.getTracks().forEach((t) => stream.addTrack(t));
       } catch (e) {
         micError = classifyMediaError(e);
