@@ -12,10 +12,21 @@ import {
   useRoomContext,
   useTracks,
 } from "@livekit/components-react";
-import { ConnectionQuality, ConnectionState, DisconnectReason, Track, type Participant, type Room } from "livekit-client";
+import {
+  ConnectionQuality,
+  ConnectionState,
+  DisconnectReason,
+  LocalAudioTrack,
+  LocalVideoTrack,
+  Track,
+  type LocalTrack,
+  type Participant,
+  type Room,
+} from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { LinkIcon, UsersIcon } from "@/components/ui/icons";
+import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS } from "@/features/media-devices/usePreviewMedia";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
@@ -97,6 +108,7 @@ function CallInner({
   const idle = useIdle(3000);
   useWakeLock();
   usePublishPreview(choice, role !== "viewer", setNotice);
+  useResumeAfterBackground();
   const host = useHostControls(roomId, role === "host" ? hostSecret : undefined, setNotice);
 
   const tracks = useTracks(
@@ -292,19 +304,68 @@ function usePublishPreview(choice: JoinChoice, publishes: boolean, onNotice: (m:
     const lp = room.localParticipant;
     (async () => {
       try {
+        // Wrapped as tracks LiveKit manages (userProvidedTrack = false), not raw tracks:
+        // only then does LiveKit reopen a camera or mic that the phone stopped while the
+        // app was in the background, and switch the camera light off when it is turned off.
         if (video && choice.cam) {
           video.enabled = true;
-          await lp.publishTrack(video, { source: Track.Source.Camera });
+          await lp.publishTrack(new LocalVideoTrack(video, CAMERA_CONSTRAINTS, false), { source: Track.Source.Camera });
         } else video?.stop();
         if (audio && choice.mic) {
           audio.enabled = true;
-          await lp.publishTrack(audio, { source: Track.Source.Microphone });
+          await lp.publishTrack(new LocalAudioTrack(audio, MIC_CONSTRAINTS, false), { source: Track.Source.Microphone });
         } else audio?.stop();
       } catch {
         onNotice("Couldn't start your camera or microphone");
       }
     })();
   }, [connection, room, choice, publishes, onNotice]);
+}
+
+/**
+ * Phones can stop the camera and mic while the app is in the background, for example
+ * while the host shares the link on WhatsApp. LiveKit usually reopens them; if it hasn't
+ * shortly after the person is back, this turns on again whatever was on when they left.
+ * Nobody can change a toggle while the page is hidden, so that snapshot is their choice.
+ */
+function useResumeAfterBackground() {
+  const room = useRoomContext();
+  useEffect(() => {
+    const sources = [Track.Source.Camera, Track.Source.Microphone] as const;
+    const isOn = (s: Track.Source) => {
+      const pub = room.localParticipant.getTrackPublication(s);
+      return !!pub?.track && !pub.isMuted;
+    };
+    let wasOn: Track.Source[] | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const revive = async (s: Track.Source) => {
+      const pub = room.localParticipant.getTrackPublication(s);
+      const track = pub?.track as LocalTrack | undefined;
+      if (!pub || !track) return;
+      const media = track.mediaStreamTrack;
+      if (media.readyState === "ended" || media.muted) await track.restartTrack().catch(() => {});
+      if (pub.isMuted) await track.unmute().catch(() => {});
+    };
+
+    const onVisibility = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "hidden") {
+        wasOn ??= sources.filter(isOn);
+        return;
+      }
+      const toRevive = wasOn ?? [];
+      wasOn = null;
+      if (!toRevive.length) return;
+      // LiveKit's own recovery gets the first go.
+      timer = setTimeout(() => toRevive.forEach((s) => void revive(s)), 1200);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [room]);
 }
 
 /** True after `ms` without a touch, click, mouse move or key press. */
