@@ -141,19 +141,24 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
         emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start" : ""}
       />
 
+      {/* Nothing here while all is well: a dot that only says "fine" looked like a button.
+          Words appear only when something needs attention. */}
       <div
-        className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-4 ${fade}`}
+        data-connection={connected ? "connected" : "connecting"}
+        className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-start justify-between p-4 ${fade}`}
         style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
       >
-        <span
-          data-connection={connected ? "connected" : "connecting"}
-          className="glass flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-text"
-        >
-          <span className={`size-2 rounded-full ${status ? "bg-sun-hover" : "bg-online"}`} aria-hidden />
-          {status ?? <span className="sr-only">Connected</span>}
-        </span>
-        {connected && (
-          <span className="glass flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium tabular-nums text-text" aria-label={`${participants.length} ${participants.length === 1 ? "person" : "people"}`}>
+        {status ? (
+          <span className="glass appear flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-text">
+            <span className="size-2 rounded-full bg-sun-hover" aria-hidden />
+            {status}
+          </span>
+        ) : (
+          <span className="sr-only">Connected</span>
+        )}
+        {/* Alone, "You're the first one here" already says it. */}
+        {connected && participants.length > 1 && (
+          <span className="glass ml-auto flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium tabular-nums text-text" aria-label={`${participants.length} ${participants.length === 1 ? "person" : "people"}`}>
             <UsersIcon className="size-[18px]" />
             {participants.length}
           </span>
