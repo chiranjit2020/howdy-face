@@ -71,6 +71,8 @@ label,
 }
 
 .call-shell {
+  /* How far labels and the corner window step up while the control bar shows. */
+  --bar-lift: 4.75rem;
   height: 100dvh;
   overflow: hidden;
 }

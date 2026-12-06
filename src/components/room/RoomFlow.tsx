@@ -268,12 +268,13 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
               Rejoin
             </Button>
           }
+          offerInstall
         />
       );
     case "removed":
       return <StatusScreen title="Removed from the call" message="The host removed you from this call" />;
     case "ended":
-      return <StatusScreen title="This call has ended" message="The room is deleted and its link no longer works" />;
+      return <StatusScreen title="This call has ended" message="The room is deleted and its link no longer works" offerInstall />;
     case "failed":
       return (
         <StatusScreen
