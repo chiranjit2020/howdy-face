@@ -38,6 +38,7 @@ import { PeoplePanel } from "./PeoplePanel";
 import { useHostAbsence } from "./useHostAbsence";
 import { useHostControls } from "./useHostControls";
 import { VideoStage } from "./VideoStage";
+import { Watermark } from "./Watermark";
 
 interface Props {
   room: Room;
@@ -210,6 +211,8 @@ function CallInner({
         swapped={swapped}
         onSwap={() => setSwapped(!swapped)}
       />
+
+      {connected && <Watermark name={choice.displayName} />}
 
       {/* The HowdyFace bubble in the corner: stays when the controls fade. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static icon; no resizing needed */}
