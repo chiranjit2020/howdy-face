@@ -40,7 +40,7 @@ export function Landing() {
   function join(e: React.FormEvent) {
     e.preventDefault();
     const path = pathFromInviteLink(link, window.location.origin);
-    if (!path) return setLinkError("That doesn't look like a complete invite link");
+    if (!path) return setLinkError("That doesn't look like an invite link or code");
     router.push(path);
   }
 
@@ -103,7 +103,7 @@ export function Landing() {
             ) : (
               <form onSubmit={join} className="appear flex max-w-md flex-col gap-2">
                 <label htmlFor="invite" className="pl-4 text-sm font-semibold">
-                  Paste the link someone sent you
+                  Paste the link or code you got
                 </label>
                 <div className="flex h-14 items-center rounded-full bg-white pl-5 pr-1.5">
                   <input
@@ -114,9 +114,8 @@ export function Landing() {
                       setLink(e.target.value);
                       setLinkError(null);
                     }}
-                    placeholder={`${window.location.host}/r/…`}
+                    placeholder={`${window.location.host}/abcd-efgh-jkmn`}
                     autoComplete="off"
-                    inputMode="url"
                     className="min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-muted"
                   />
                   <button type="submit" disabled={!link.trim()} className="btn btn-primary h-11 shrink-0 px-5">

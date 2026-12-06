@@ -94,10 +94,12 @@ The server derives the role from **which secret was presented**, never from a cl
 ## 5. Invitation design
 
 ```text
-https://<app>/r/{roomId}#i={inviteSecret}
+https://<app>/{code}            e.g. /kmtp-wqrs-bhdz   (guests, since 2026-12-06)
+https://<app>/r/{roomId}#i={inviteSecret}              (host's own tab; older invites)
 ```
 
-- `inviteSecret` is 256 bits from `crypto.getRandomValues` / `crypto.randomBytes`, base64url.
+- **Short invite code (2026-12-06):** the shared link is `/{code}`, 12 letters from a 23-letter alphabet without i/l/o (~54 bits), shown as `xxxx-xxxx-xxxx`. The code *is* the invite secret. The server keeps `hf:code:{SHA-256(code)} → roomId` until the room expires, and `POST /api/join {code, displayName}` joins with it under the same rate limits as the room route. The code's first letter also carries the mode, so the join page knows whether to ask for the camera before anyone joins. That is only a hint, and the server decides the role. Trade-off: the code is in the path, so it reaches Vercel's request logs (see THREAT_MODEL I1). A chat preview card (`/og/howdyface-invite.png`, the same for every link) makes the link look trustworthy.
+- Before short codes, `inviteSecret` was 256 bits, base64url, in the fragment. Those links keep working until their rooms end.
 - It sits in the **fragment**, which browsers never send in HTTP requests. It therefore stays out of Vercel's request logs (they record search params [V]), `Referer` headers, and proxy logs. The page reads it client-side and sends it in a `POST` body to `/api/rooms/{roomId}/join`.
 - The server stores only `SHA-256(inviteSecret)` and compares in constant time. A high-entropy random secret does not need a slow KDF.
 - **Revocation:** the host rotates the invite. A new secret replaces the hash and the old link stops working. Already-admitted participants are not affected unless removed.

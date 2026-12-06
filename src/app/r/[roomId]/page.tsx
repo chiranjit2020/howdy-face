@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { roomIdSchema } from "@/lib/validation";
 import { RoomFlow } from "@/components/room/RoomFlow";
-import { publicLiveKitUrl } from "@/server/livekit";
+import { livekitUrlOrNull } from "@/server/livekit";
 
 export default async function RoomPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
@@ -10,10 +10,3 @@ export default async function RoomPage({ params }: { params: Promise<{ roomId: s
   return <RoomFlow roomId={roomId} livekitUrl={livekitUrlOrNull()} />;
 }
 
-function livekitUrlOrNull(): string | null {
-  try {
-    return publicLiveKitUrl() ?? null;
-  } catch {
-    return null; // misconfigured server: the join request reports it
-  }
-}

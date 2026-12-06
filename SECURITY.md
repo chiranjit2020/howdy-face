@@ -21,7 +21,7 @@ Email the maintainer (address to be published on the site with the Terms, decisi
 | `LIVEKIT_API_SECRET`, `LIVEKIT_API_KEY` | Vercel env (server-only), local `.env.cloud.local` | Server code only | Until rotated |
 | `UPSTASH_REDIS_REST_TOKEN` | Same | Server code only | Until rotated |
 | `RATE_LIMIT_HMAC_KEY` | Same | Server code only | Until rotated (rotating resets counters, harmless) |
-| Invite secret (256-bit) | URL fragment `#i=…`, POST body; server stores SHA-256 only | Everyone invited | Until rotated or the room ends |
+| Invite code (12 letters, ~54-bit) | The short link path `/kmtp-wqrs-bhdz`, POST body; server stores SHA-256 only. Links made before 2026-12-06 carried a 256-bit secret in the fragment `#i=…`; those still work until their rooms end | Everyone invited | Until rotated or the room ends (4 h at most) |
 | Host secret (256-bit) | Creator's `sessionStorage`, private host link `#h=…`; server stores SHA-256 only | Host only | Until the room ends |
 | LiveKit join token (JWT) | Browser memory | That participant | 2 minutes to join, refreshed by LiveKit while connected |
 

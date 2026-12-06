@@ -48,7 +48,7 @@ npm run test:e2e:prod    # the same browser tests against the live site
 ## What works
 
 - Create a **Meeting** (everyone talks) or **Broadcast** (only the host publishes, others watch) room.
-- Invite link with the secret in the URL fragment. Share or copy it from the call.
+- Short invite link, e.g. `face.chiranjitkarmakar.com/kmtp-wqrs-bhdz`, which shows a HowdyFace card in chat apps. Share or copy it from the call, or type the code on the home page.
 - Pre-join: camera preview, mic and camera toggles, name, clear permission and device errors.
 - Call: adaptive grid (portrait-aware), active-speaker ring, mute indicators, mic/camera/screen-share (where the browser supports it), full screen, "tap to enable sound" for autoplay-restricted browsers, screen wake lock, connection/reconnecting status.
 - Host: remove participant, **End for all**, with a confirmation step. Ended rooms reject their old links.

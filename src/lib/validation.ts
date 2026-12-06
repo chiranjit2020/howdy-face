@@ -1,8 +1,11 @@
 import { z } from "zod";
+import { CODE_RE } from "./invite-code";
 
 // base64url, length matches the generators in server/secrets.ts
 export const roomIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** Short invite code (see invite-code.ts). */
+export const inviteCodeSchema = z.string().regex(CODE_RE);
 export const identitySchema = z.string().regex(/^[a-z]{1,8}_[A-Za-z0-9_-]{11,22}$/);
 
 export const roomModeSchema = z.enum(["meeting", "broadcast"]);
@@ -23,5 +26,7 @@ export const displayNameSchema = z
   .pipe(z.string().min(1, "Enter a name").max(40, "Name is too long"));
 
 export const createRoomBody = z.object({ mode: roomModeSchema }).strict();
-export const joinRoomBody = z.object({ secret: secretSchema, displayName: displayNameSchema }).strict();
+// The invite is a short code (current) or a 43-char secret (links made before short codes).
+export const joinRoomBody = z.object({ secret: z.union([inviteCodeSchema, secretSchema]), displayName: displayNameSchema }).strict();
+export const joinByCodeBody = z.object({ code: inviteCodeSchema, displayName: displayNameSchema }).strict();
 export const hostActionBody = z.object({ hostSecret: secretSchema }).strict();

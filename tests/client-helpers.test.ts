@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inviteUrl, parseFragment, pathFromInviteLink } from "@/lib/fragment";
+import { formatCode, normalizeCode } from "@/lib/invite-code";
 import { displayNameSchema } from "@/lib/validation";
 import { classifyMediaError } from "@/features/media-devices/errors";
 import { gridShape } from "@/components/room/grid";
@@ -24,6 +25,34 @@ describe("invite fragments", () => {
     expect(pathFromInviteLink(`https://evil.test/r/${roomId}#i=${secret}`, origin)).toBeNull();
     expect(pathFromInviteLink(`${origin}/r/${roomId}`, origin)).toBeNull();
     expect(pathFromInviteLink("not a url at all", origin)).toBeNull();
+  });
+});
+
+describe("short invite links", () => {
+  const origin = "https://face.test";
+  const code = "kmtpwqrsbhdz";
+
+  it("shares a short, readable link", () => {
+    expect(inviteUrl(origin, roomId, code, "meeting")).toBe("https://face.test/kmtp-wqrs-bhdz");
+    expect(formatCode(code)).toBe("kmtp-wqrs-bhdz");
+  });
+
+  it("accepts the code however it is typed, and nothing that isn't one", () => {
+    expect(normalizeCode("KMTP WQRS BHDZ")).toBe(code);
+    expect(normalizeCode("kmtp-wqrs-bhdz")).toBe(code);
+    expect(normalizeCode("kmtp-wqrs-bhd")).toBeNull(); // too short
+    expect(normalizeCode("kmtp-wqrs-bhdo")).toBeNull(); // o is never used
+  });
+
+  it("opens a pasted short link or bare code, but not another site's", () => {
+    expect(pathFromInviteLink("https://face.test/kmtp-wqrs-bhdz", origin)).toBe("/kmtp-wqrs-bhdz");
+    expect(pathFromInviteLink("face.test/kmtp-wqrs-bhdz", origin)).toBe("/kmtp-wqrs-bhdz");
+    expect(pathFromInviteLink("kmtpwqrsbhdz", origin)).toBe("/kmtp-wqrs-bhdz");
+    expect(pathFromInviteLink("https://evil.test/kmtp-wqrs-bhdz", origin)).toBeNull();
+  });
+
+  it("keeps the code when the host's link carries it", () => {
+    expect(parseFragment(`#h=${secret}&i=${code}&m=m`)).toEqual({ host: secret, invite: code, mode: "meeting" });
   });
 });
 

@@ -50,7 +50,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 
 | # | Threat | Control | Status |
 |---|---|---|---|
-| S1 | Guessing a room link | Room ID 128-bit random, invite secret 256-bit random, both from `crypto.randomBytes` [V `secrets.ts`]. Room ID is not a credential. | Built |
+| S1 | Guessing a room link | Room ID 128-bit random, host secret 256-bit random, invite code 12 letters from 23 (~54 bits), all from `node:crypto` [V `secrets.ts`]. Room ID is not a credential. See D3 for why 54 bits is enough. | Built |
 | S2 | Pretending to be the host | Role decided by which secret matches the stored hash, never by a client field [V `rooms.ts`, `livekit.ts`]. | Built |
 | S3 | Claiming another participant's identity | Identities are server-generated random strings bound into the signed token [V]. | Built |
 | S4 | Forged LiveKit webhook (e.g. fake `room_finished` to wipe state) | `WebhookReceiver` signature check with the API secret; unsigned, wrongly signed or altered bodies get 401 [V tests/security.test.ts]. | Built |
@@ -75,7 +75,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 
 | # | Threat | Control | Status |
 |---|---|---|---|
-| I1 | Invite leaking through server logs, `Referer` or analytics | Secrets live only in the URL **fragment** (never sent to servers) and in POST bodies [V]. `Referrer-Policy: no-referrer` [V]. Never logged. | Built |
+| I1 | Invite leaking through server logs, `Referer` or analytics | The host secret lives only in the URL **fragment** (never sent to servers) and in POST bodies [V]. **Accepted trade-off (user, 2026-12-06):** the short invite code is in the link's path, so it appears in Vercel's request logs for the logs' retention period. A plain link looked like spam to the people receiving it. The code dies with its room (4 h at most), so a code read from a log later opens nothing. `Referrer-Policy: no-referrer` [V]. The app never logs it. | Built |
 | I2 | Room enumeration from error differences | Unknown room and wrong secret give the same `404 unavailable` and do the same hashing work [V]. Only a correct room ID of an *ended* room gets `410`. | Built |
 | I3 | Secret theft by XSS | Per-request nonce CSP with `'strict-dynamic'`, no `'unsafe-inline'` scripts [V `src/proxy.ts`; browser test confirms an injected `onerror=` handler is blocked]. Styles keep `'unsafe-inline'` (style attributes cannot take nonces). Host secret lives in `sessionStorage` (cleared when the tab closes). | Built |
 | I4 | LiveKit sees media | DTLS-SRTP protects media in transit only. LiveKit Cloud can technically access media on its servers. UI and docs say "encrypted in transit", **never "end-to-end"**. | Later (Phase 9 E2EE) |
@@ -89,7 +89,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 |---|---|---|---|
 | D1 | Script creates thousands of rooms | Per-IP limit **and** a global hourly cap, both in Redis so they hold across all Vercel instances, plus at most 50 live rooms (counted on LiveKit) [V]. | Built |
 | D2 | Bots join rooms to burn LiveKit minutes | Per-IP join limit, per-room participant caps (12 / 100), 4-hour hard lifetime, room closes 2 min after the last person leaves, 50 live rooms at most [V]. | Built |
-| D3 | Brute-forcing invite secrets | 256-bit secrets make guessing hopeless; 10 failed joins per IP per 10 min, then 429 [V]. A per-room failure counter was **rejected**: an attacker could use it to lock real guests out of a room. | Built |
+| D3 | Brute-forcing invite codes | 10 failed joins per IP per 10 min, then 429 [V]. An unknown code and a wrong one give the same answer. The short-link page never looks the code up; only the rate-limited join request does. With at most 50 live rooms, ~54 bits leaves ~4×10¹⁴ guesses per hit: even 100,000 IPs at the limit would need hundreds of thousands of years, and each room lives 4 h at most. A per-room failure counter was **rejected**: an attacker could use it to lock real guests out of a room. | Built |
 | D4 | Burning Upstash's 500K commands/month | Each request uses a fixed, small number of commands (counted in SECURITY.md §4). Waiting-room polling is bounded. Upstash's console offers no usage alert on the free tier [V, checked 2026-12-06], so usage is checked by hand for now; an in-app check is a Phase 8 item. | Partly built |
 | D5 | Distributed bots (many IPs) | Per-IP limits do not stop them. Global caps keep the damage bounded. A bot challenge (e.g. Cloudflare Turnstile, free) is the next step if abuse is seen. | Decision D11 |
 

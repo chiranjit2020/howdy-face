@@ -23,6 +23,12 @@ export interface EphemeralStore {
   /** Deletes the room and leaves an "ended" marker so old links say "ended", not "invalid". */
   end(roomId: string): Promise<void>;
   isEnded(roomId: string): Promise<boolean>;
+  /**
+   * Points a short invite code (by its hash, never the code itself) at a room until the room's
+   * expiry. Returns false if that code is already taken.
+   */
+  putCode(codeHash: string, roomId: string, expiresAt: number): Promise<boolean>;
+  roomIdForCode(codeHash: string): Promise<string | undefined>;
 }
 
 export const ENDED_MARKER_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +37,7 @@ export const ENDED_MARKER_MS = 24 * 60 * 60 * 1000;
 export class MemoryStore implements EphemeralStore {
   private rooms = new Map<string, RoomRecord>();
   private ended = new Map<string, number>();
+  private codes = new Map<string, { roomId: string; expiresAt: number }>();
 
   constructor(private now: () => number = Date.now) {}
 
@@ -62,8 +69,21 @@ export class MemoryStore implements EphemeralStore {
     return true;
   }
 
+  async putCode(codeHash: string, roomId: string, expiresAt: number) {
+    const existing = this.codes.get(codeHash);
+    if (existing && existing.expiresAt > this.now()) return false;
+    this.codes.set(codeHash, { roomId, expiresAt });
+    return true;
+  }
+
+  async roomIdForCode(codeHash: string) {
+    const c = this.codes.get(codeHash);
+    return c && c.expiresAt > this.now() ? c.roomId : undefined;
+  }
+
   sweep() {
     const t = this.now();
+    for (const [h, c] of this.codes) if (c.expiresAt <= t) this.codes.delete(h);
     for (const [id, r] of this.rooms) if (r.expiresAt <= t) void this.end(id);
     for (const [id, until] of this.ended) if (until <= t) this.ended.delete(id);
   }
@@ -71,6 +91,7 @@ export class MemoryStore implements EphemeralStore {
 
 const roomKey = (id: string) => `hf:room:${id}`;
 const endedKey = (id: string) => `hf:ended:${id}`;
+const codeKey = (hash: string) => `hf:code:${hash}`;
 
 /** Shared store in Upstash Redis, for serverless deployments with many instances. */
 export class RedisStore implements EphemeralStore {
@@ -99,6 +120,16 @@ export class RedisStore implements EphemeralStore {
 
   async isEnded(roomId: string) {
     return (await this.redis.exec<number>(["EXISTS", endedKey(roomId)])) === 1;
+  }
+
+  async putCode(codeHash: string, roomId: string, expiresAt: number) {
+    const ttl = expiresAt - this.now();
+    if (ttl <= 0) return false;
+    return (await this.redis.exec<string | null>(["SET", codeKey(codeHash), roomId, "PX", ttl, "NX"])) === "OK";
+  }
+
+  async roomIdForCode(codeHash: string) {
+    return (await this.redis.exec<string | null>(["GET", codeKey(codeHash)])) ?? undefined;
   }
 }
 

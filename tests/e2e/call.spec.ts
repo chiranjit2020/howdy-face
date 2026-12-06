@@ -16,7 +16,7 @@ const liveVideos = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll("video")].filter((v) => v.videoWidth > 0 && v.readyState >= 2).length);
 
 test("two participants see each other, then the host ends the room", async ({ browser }) => {
-  const hostCtx = await browser.newContext();
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
   const guestCtx = await browser.newContext();
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
@@ -27,7 +27,13 @@ test("two participants see each other, then the host ends the room", async ({ br
   // The host secret must not stay in the address bar.
   expect(host.url()).not.toContain("h=");
   await joinAs(host, "Hana Host");
-  const invite = host.url();
+
+  // "Invite people" copies the short link: face.../kmtp-wqrs-bhdz
+  await host.getByRole("button", { name: "Invite people" }).click();
+  await expect(host.getByText("Invite link copied")).toBeVisible();
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(invite).pathname).toMatch(/^\/[a-z]{4}-[a-z]{4}-[a-z]{4}$/);
+  expect(invite).toBe(`${new URL(host.url()).origin}${new URL(invite).pathname}`);
 
   await guest.goto(invite);
   await joinAs(guest, "Gus Guest");
@@ -65,6 +71,22 @@ test("two participants see each other, then the host ends the room", async ({ br
   await expect(latePage.getByRole("heading", { name: "This call has ended" })).toBeVisible();
 
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
+});
+
+test("a short link unfolds into the HowdyFace card in chat apps", async ({ page, request }) => {
+  const html = await (await request.get("/abcd-efgh-jkmn")).text();
+  expect(html).toContain('property="og:title" content="Join my video call on HowdyFace"');
+  const image = html.match(/property="og:image" content="([^"]+)"/)?.[1];
+  expect(image).toMatch(/^https?:\/\/.+\/og\/howdyface-invite\.png$/);
+  const png = await request.get(new URL(image!).pathname);
+  expect(png.headers()["content-type"]).toBe("image/png");
+
+  // A code typed without dashes lands on the tidy link; an unknown code is simply "not valid".
+  await page.goto("/ABCDEFGHJKMN");
+  await expect(page).toHaveURL(/\/abcd-efgh-jkmn$/);
+  await page.getByLabel("Your name").fill("Mallory");
+  await page.getByRole("button", { name: "Join now" }).click();
+  await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
 });
 
 test("a tampered invite is rejected without revealing whether the room exists", async ({ page }) => {
