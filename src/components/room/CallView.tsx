@@ -19,6 +19,10 @@ import { LinkIcon, UsersIcon } from "@/components/ui/icons";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
+import { JoinRequests } from "./JoinRequests";
+import { NamesProvider } from "./names";
+import { useHostAbsence } from "./useHostAbsence";
+import { useHostControls } from "./useHostControls";
 import { VideoStage } from "./VideoStage";
 
 interface Props {
@@ -32,10 +36,12 @@ interface Props {
   mode: RoomMode;
   choice: JoinChoice;
   hostSecret?: string;
+  /** The host reset the invite; the new code replaces the old in the address bar and share link. */
+  onInviteChange: (code: string) => void;
   onDisconnected: (reason?: DisconnectReason) => void;
 }
 
-export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onDisconnected }: Props) {
+export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onInviteChange, onDisconnected }: Props) {
   return (
     <LiveKitRoom
       room={room}
@@ -48,7 +54,9 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
       onDisconnected={onDisconnected}
       className="call-shell relative flex flex-col bg-page"
     >
-      <CallInner roomId={roomId} inviteUrl={inviteUrl} role={role} mode={mode} choice={choice} hostSecret={hostSecret} />
+      <NamesProvider myName={choice.displayName} canSend={role !== "viewer"}>
+        <CallInner roomId={roomId} inviteUrl={inviteUrl} role={role} mode={mode} choice={choice} hostSecret={hostSecret} onInviteChange={onInviteChange} />
+      </NamesProvider>
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
@@ -62,7 +70,23 @@ function roleOf(p: Participant): Role | undefined {
   }
 }
 
-function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { roomId: string; inviteUrl: string; role: Role; mode: RoomMode; choice: JoinChoice; hostSecret?: string }) {
+function CallInner({
+  roomId,
+  inviteUrl,
+  role,
+  mode,
+  choice,
+  hostSecret,
+  onInviteChange,
+}: {
+  roomId: string;
+  inviteUrl: string;
+  role: Role;
+  mode: RoomMode;
+  choice: JoinChoice;
+  hostSecret?: string;
+  onInviteChange: (code: string) => void;
+}) {
   const connection = useConnectionState();
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
@@ -73,6 +97,7 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
   const idle = useIdle(3000);
   useWakeLock();
   usePublishPreview(choice, role !== "viewer", setNotice);
+  const host = useHostControls(roomId, role === "host" ? hostSecret : undefined, setNotice);
 
   const tracks = useTracks(
     [
@@ -87,6 +112,7 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
   const alone = connected && participants.length <= 1;
   // Controls step aside when nobody touches the screen, so the call is just faces.
   const controlsHidden = idle && !alone && !menuOpen;
+  const hostAway = useHostAbsence(roomId, mode === "broadcast" && role === "viewer" && connected, participants.some((p) => roleOf(p) === "host"));
 
   useEffect(() => {
     if (!notice) return;
@@ -116,7 +142,15 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ hostSecret }),
     });
-    if (!res.ok) setNotice("Couldn't remove that person");
+    // They could come back with the link; say how to keep them out.
+    setNotice(res.ok ? "Removed. To keep them out, reset the invite link" : "Couldn't remove that person");
+  }
+
+  async function resetInvite() {
+    const code = await host.resetInvite();
+    if (!code) return;
+    onInviteChange(code);
+    setNotice("New invite link ready. The old one no longer works");
   }
 
   // One dot and a word, no pill: it reads as information, not as a button.
@@ -195,14 +229,40 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
         </div>
       )}
 
-      {notice && (
-        <div role="status" className="glass appear absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-medium" style={{ marginTop: "env(safe-area-inset-top)" }}>
-          {notice}
+      {hostAway && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
+          <div className="glass appear flex max-w-xs flex-col items-center gap-1 rounded-[24px] px-6 py-5 text-center">
+            <p className="font-display text-lg font-semibold">The host stepped away</p>
+            <p className="text-balance text-sm text-text-2">The broadcast ends if they aren&apos;t back within 2 minutes</p>
+          </div>
         </div>
       )}
 
+      <div
+        className="pointer-events-none absolute inset-x-0 top-16 z-30 flex flex-col items-center gap-2 px-4"
+        style={{ marginTop: "env(safe-area-inset-top)" }}
+      >
+        {notice && (
+          <div role="status" className="glass appear rounded-full px-4 py-2 text-center text-sm font-medium">
+            {notice}
+          </div>
+        )}
+        <JoinRequests requests={host.requests} onDecide={(id, admit) => void host.decide(id, admit)} />
+      </div>
+
       <div className={fade}>
-        <ControlBar roomId={roomId} role={role} hostSecret={hostSecret} onNotice={setNotice} onShare={share} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        <ControlBar
+          roomId={roomId}
+          role={role}
+          hostSecret={hostSecret}
+          onNotice={setNotice}
+          onShare={share}
+          askToJoin={host.askToJoin}
+          onToggleAskToJoin={() => void host.toggleAskToJoin()}
+          onResetInvite={resetInvite}
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+        />
       </div>
       <span className="sr-only" aria-live="polite">
         {status ?? ""}

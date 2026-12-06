@@ -49,6 +49,14 @@ export const ArrowIcon = ({ className }: P) => (
 export const CheckIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
 );
+/** A door ajar: the waiting room. */
+export const DoorIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M5 20.5h14M7 20.5V4.5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 12.5h.01" /></svg>
+);
+/** Two arrows chasing: a fresh link. */
+export const RefreshIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" /></svg>
+);
 export const PowerIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M12 3.5v8M7 6.3a7.5 7.5 0 1 0 10 0" /></svg>
 );

@@ -73,6 +73,78 @@ test("two participants see each other, then the host ends the room", async ({ br
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
 });
 
+test("the host lets a waiting guest in, and resetting the link locks out the old one", async ({ browser }) => {
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  const guestCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  // Alone, "Invite people" is a button on screen; once others are in, it sits in the menu.
+  const copyInvite = async (fromMenu = false) => {
+    await wake(host);
+    if (fromMenu) {
+      await host.getByRole("button", { name: "More" }).click();
+      await host.getByRole("menuitem", { name: "Invite people" }).click();
+    } else await host.getByRole("button", { name: "Invite people" }).click();
+    await expect(host.getByText("Invite link copied")).toBeVisible();
+    return host.evaluate(() => navigator.clipboard.readText());
+  };
+  const invite = await copyInvite();
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitemcheckbox", { name: "Ask before people join" }).click();
+  await expect(host.getByRole("menuitemcheckbox", { name: "Ask before people join" })).toHaveAttribute("aria-checked", "true");
+  await host.keyboard.press("Escape");
+
+  // The guest waits; the host sees their name and declines.
+  await guest.goto(invite);
+  await guest.getByLabel("Your name").fill("Gus Guest");
+  await guest.getByRole("button", { name: "Join now" }).click();
+  await expect(guest.getByRole("heading", { name: "Waiting for the host to let you in" })).toBeVisible();
+  const card = host.getByLabel("People waiting to join");
+  await expect(card.getByText("Gus Guest")).toBeVisible({ timeout: 15_000 });
+  await card.getByRole("button", { name: "Decline" }).click();
+  await expect(guest.getByRole("heading", { name: "The host didn't let you in" })).toBeVisible({ timeout: 10_000 });
+
+  // Asking again, and this time the host admits them.
+  await guest.getByRole("button", { name: "Ask again" }).click();
+  await guest.getByRole("button", { name: "Join now" }).click();
+  await card.getByRole("button", { name: "Admit" }).click({ timeout: 15_000 });
+  await expect(guest.locator('[data-connection="connected"]')).toBeVisible({ timeout: 20_000 });
+  await expect(host.getByLabel("2 people")).toBeVisible();
+  // Names reach the other side inside the call, not through LiveKit's records.
+  await expect(guest.getByText("Hana Host")).toBeVisible({ timeout: 10_000 });
+  await expect(host.getByText("Gus Guest")).toBeVisible({ timeout: 10_000 });
+
+  // Reset the link: the new one differs, the old one stops working, the guest stays.
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "Reset invite link" }).click();
+  await host.getByRole("button", { name: "Reset link" }).click();
+  await expect(host.getByText("New invite link ready")).toBeVisible();
+  const fresh = await copyInvite(true);
+  expect(fresh).not.toBe(invite);
+  await expect(host.getByLabel("2 people")).toBeVisible();
+
+  const late = await browser.newContext();
+  const latePage = await late.newPage();
+  await latePage.goto(invite);
+  await latePage.getByLabel("Your name").fill("Late");
+  await latePage.getByRole("button", { name: "Join now" }).click();
+  await expect(latePage.getByRole("heading", { name: "Link not valid" })).toBeVisible();
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
+});
+
 test("a short link unfolds into the HowdyFace card in chat apps", async ({ page, request }) => {
   const html = await (await request.get("/abcd-efgh-jkmn")).text();
   expect(html).toContain('property="og:title" content="Join my video call on HowdyFace"');

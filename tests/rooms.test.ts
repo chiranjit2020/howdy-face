@@ -137,7 +137,7 @@ describe("roles and grants", () => {
   it("issues join tokens that expire within 2 minutes", async () => {
     vi.stubEnv("LIVEKIT_API_KEY", "test-key");
     vi.stubEnv("LIVEKIT_API_SECRET", "x".repeat(40));
-    const jwt = await mintToken({ roomId: "A".repeat(22), identity: "p_abc", name: "Asha", role: "participant" });
+    const jwt = await mintToken({ roomId: "A".repeat(22), identity: "p_abc", role: "participant" });
     const claims = JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString()) as { exp: number; nbf?: number; iat?: number };
     const issued = claims.nbf ?? claims.iat ?? Math.floor(Date.now() / 1000);
     expect(claims.exp - issued).toBeLessThanOrEqual(TOKEN_TTL_SECONDS);

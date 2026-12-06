@@ -19,10 +19,15 @@ type Stage =
   | { kind: "insecure" }
   | { kind: "prejoin" }
   | { kind: "call"; token: string; serverUrl: string; role: Role; mode: RoomMode; choice: JoinChoice }
+  | { kind: "waiting"; requestId: string; requestSecret: string; choice: JoinChoice }
+  | { kind: "declined" }
+  | { kind: "timedout" }
   | { kind: "left" }
   | { kind: "removed" }
   | { kind: "ended" }
   | { kind: "failed"; message: string };
+
+type Admitted = { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string };
 
 interface Secrets {
   invite?: string;
@@ -49,7 +54,8 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
   const willPublish = !!secrets.host || secrets.mode !== "broadcast";
   // The camera and microphone opened on the join page are handed straight into the call (no second
   // permission prompt, no black flash); they are released when the person leaves the call.
-  const media = usePreviewMedia((stage.kind === "prejoin" || stage.kind === "call") && willPublish);
+  // Kept open while waiting for the host, so joining after "Admit" is instant.
+  const media = usePreviewMedia((stage.kind === "prejoin" || stage.kind === "waiting" || stage.kind === "call") && willPublish);
 
   // Read secrets from the fragment once. The host secret moves to sessionStorage
   // and is removed from the address bar, so the address bar never shows it.
@@ -102,16 +108,65 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       if (res.status === 429) throw new Error("Too many attempts. Wait a few minutes and try again");
       if (res.status === 503) throw new Error("HowdyFace is having trouble right now. Try again in a moment");
       if (!res.ok) throw new Error("Couldn't join. Check your name and try again");
-      const data = (await res.json()) as { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string };
-      setRoomId(data.roomId);
-      // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
-      const url = data.url ?? `wss://${window.location.host}`;
-      setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice });
+      if (res.status === 202) {
+        // The waiting room is on: wait for the host's answer.
+        const w = (await res.json()) as { roomId: string; requestId: string; requestSecret: string };
+        setRoomId(w.roomId);
+        return setStage({ kind: "waiting", requestId: w.requestId, requestSecret: w.requestSecret, choice });
+      }
+      enterCall((await res.json()) as Admitted, choice);
     } catch (e) {
       setJoinError((e as Error).message);
     } finally {
       setJoining(false);
     }
+  }
+
+  function enterCall(data: Admitted, choice: JoinChoice) {
+    setRoomId(data.roomId);
+    // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
+    const url = data.url ?? `wss://${window.location.host}`;
+    setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice });
+  }
+
+  // Waiting for the host: check in every 2 s until let in, declined, or timed out.
+  const waitingId = stage.kind === "waiting" ? stage.requestId : null;
+  useEffect(() => {
+    if (stage.kind !== "waiting") return;
+    const { requestId, requestSecret, choice } = stage;
+    let stopped = false;
+    const tick = async () => {
+      const res = await fetch(`/api/rooms/${roomId}/requests/${requestId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestSecret }),
+      }).catch(() => null);
+      if (stopped) return;
+      if (res?.status === 410) return setStage({ kind: "ended" });
+      if (res?.status === 409) return setStage({ kind: "failed", message: "The call filled up while you were waiting" });
+      const data = res?.ok ? ((await res.json()) as Admitted | { state: string }) : null;
+      if (stopped) return;
+      if (data && "token" in data) return enterCall(data, choice);
+      if (data?.state === "rejected") return setStage({ kind: "declined" });
+      if (data?.state === "expired") return setStage({ kind: "timedout" });
+      timer = setTimeout(() => void tick(), 2000); // still waiting, or a network blip
+    };
+    let timer = setTimeout(() => void tick(), 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one loop per request
+  }, [waitingId]);
+
+  function cancelWaiting() {
+    if (stage.kind !== "waiting") return;
+    void fetch(`/api/rooms/${roomId}/requests/${stage.requestId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestSecret: stage.requestSecret }),
+    }).catch(() => {});
+    setStage({ kind: "prejoin" });
   }
 
   function onDisconnected(reason?: DisconnectReason) {
@@ -155,7 +210,52 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
           mode={stage.mode}
           choice={stage.choice}
           hostSecret={stage.role === "host" ? secrets.host : undefined}
+          onInviteChange={(invite) => {
+            setSecrets((s) => ({ ...s, invite }));
+            // The host's own tab keeps the room id; only the invite in the fragment changes.
+            history.replaceState(null, "", `${window.location.pathname}#i=${invite}&m=${stage.mode === "broadcast" ? "b" : "m"}`);
+          }}
           onDisconnected={onDisconnected}
+        />
+      );
+    case "waiting":
+      return (
+        <StatusScreen
+          title="Waiting for the host to let you in"
+          message={`They'll see your name, ${stage.choice.displayName}`}
+          secondary={
+            <button
+              type="button"
+              onClick={cancelWaiting}
+              className="rounded-full px-4 py-2 text-sm font-semibold text-white/90 underline-offset-4 transition-colors duration-100 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              Cancel
+            </button>
+          }
+        />
+      );
+    case "declined":
+      return (
+        <StatusScreen
+          title="The host didn't let you in"
+          message="You can ask again if you think it was a mistake"
+          action={
+            <Button variant="primary" className="min-w-48" onClick={() => setStage({ kind: "prejoin" })}>
+              Ask again
+            </Button>
+          }
+        />
+      );
+    case "timedout":
+      return (
+        <StatusScreen
+          title="Nobody answered"
+          message="Your request to join timed out"
+          action={
+            <Button variant="primary" className="min-w-48" onClick={() => setStage({ kind: "prejoin" })}>
+              Ask again
+            </Button>
+          }
         />
       );
     case "left":

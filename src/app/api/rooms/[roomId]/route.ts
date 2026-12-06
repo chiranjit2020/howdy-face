@@ -1,24 +1,30 @@
-import { hostActionBody, roomIdSchema } from "@/lib/validation";
-import { badRequest, guarded, json, readJson, tooMany, unavailable } from "@/server/http";
+import { hostActionBody, roomSettingsBody } from "@/lib/validation";
+import { guarded, json } from "@/server/http";
+import { asHost } from "@/server/host";
 import { roomService } from "@/server/livekit";
-import { clientKey, limits } from "@/server/rate-limit";
-import { authorizeHost, endRoom } from "@/server/rooms";
+import { endRoom, setAskToJoin } from "@/server/rooms";
 
 export const runtime = "nodejs";
+type Ctx = { params: Promise<{ roomId: string }> };
 
 /** Host ends the room for everyone. */
-export function DELETE(req: Request, ctx: { params: Promise<{ roomId: string }> }) {
-  return guarded("end room", async () => {
-    if (!(await limits().hostAction.take(clientKey(req)))) return tooMany();
-    const { roomId } = await ctx.params;
-    if (!roomIdSchema.safeParse(roomId).success) return unavailable();
-    const body = await readJson(req, hostActionBody);
-    if (!body) return badRequest();
-    if (!(await authorizeHost(roomId, body.hostSecret))) return unavailable();
+export function DELETE(req: Request, ctx: Ctx) {
+  return guarded("end room", async () =>
+    asHost(req, (await ctx.params).roomId, hostActionBody, async (room) => {
+      await endRoom(room.roomId);
+      // Disconnects everyone; LiveKit reports ROOM_DELETED to each client.
+      await roomService().deleteRoom(room.roomId).catch((err: Error) => console.error("LiveKit deleteRoom failed:", err.message));
+      return json({ ok: true });
+    }),
+  );
+}
 
-    await endRoom(roomId);
-    // Disconnects everyone; LiveKit reports ROOM_DELETED to each client.
-    await roomService().deleteRoom(roomId).catch((err: Error) => console.error("LiveKit deleteRoom failed:", err.message));
-    return json({ ok: true });
-  });
+/** Host turns the waiting room on or off. */
+export function PATCH(req: Request, ctx: Ctx) {
+  return guarded("room settings", async () =>
+    asHost(req, (await ctx.params).roomId, roomSettingsBody, async (room, body) => {
+      await setAskToJoin(room, body.askToJoin);
+      return json({ askToJoin: body.askToJoin });
+    }),
+  );
 }
