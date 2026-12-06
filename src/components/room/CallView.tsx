@@ -25,13 +25,14 @@ import {
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { LinkIcon, UsersIcon } from "@/components/ui/icons";
+import { LinkIcon } from "@/components/ui/icons";
 import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS } from "@/features/media-devices/usePreviewMedia";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
 import { JoinRequests } from "./JoinRequests";
 import { NamesProvider } from "./names";
+import { PeoplePanel } from "./PeoplePanel";
 import { useHostAbsence } from "./useHostAbsence";
 import { useHostControls } from "./useHostControls";
 import { VideoStage } from "./VideoStage";
@@ -105,6 +106,7 @@ function CallInner({
   const { canPlayAudio, startAudio } = useAudioPlayback();
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const idle = useIdle(3000);
   useWakeLock();
   usePublishPreview(choice, role !== "viewer", setNotice);
@@ -123,7 +125,7 @@ function CallInner({
   const connected = connection === ConnectionState.Connected;
   const alone = connected && participants.length <= 1;
   // Controls step aside when nobody touches the screen, so the call is just faces.
-  const controlsHidden = idle && !alone && !menuOpen;
+  const controlsHidden = idle && !alone && !menuOpen && !peopleOpen;
   const hostAway = useHostAbsence(roomId, mode === "broadcast" && role === "viewer" && connected, participants.some((p) => roleOf(p) === "host"));
 
   useEffect(() => {
@@ -192,9 +194,6 @@ function CallInner({
         tracks={visible}
         preview={connected ? null : choice.cam ? choice.stream : null}
         previewName={choice.displayName}
-        canRemove={role === "host"}
-        isHost={(p) => roleOf(p) === "host"}
-        onRemove={removeParticipant}
         emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start" : ""}
       />
 
@@ -214,10 +213,13 @@ function CallInner({
         </span>
         {/* Alone, "You're the first one here" already says it. */}
         {connected && participants.length > 1 && (
-          <span className="glass ml-auto flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium tabular-nums text-text" aria-label={`${participants.length} ${participants.length === 1 ? "person" : "people"}`}>
-            <UsersIcon className="size-[18px]" />
-            {participants.length}
-          </span>
+          <PeoplePanel
+            participants={participants}
+            roleOf={roleOf}
+            onRemove={role === "host" ? (id) => void removeParticipant(id) : undefined}
+            open={peopleOpen}
+            setOpen={setPeopleOpen}
+          />
         )}
       </div>
 

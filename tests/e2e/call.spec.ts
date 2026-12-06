@@ -55,6 +55,22 @@ test("two participants see each other, then the host ends the room", async ({ br
   await guest.getByRole("button", { name: "Mute microphone" }).click();
   await expect(guest.getByRole("button", { name: "Unmute microphone" })).toBeVisible();
 
+  // Everyone can see who is here; only the host can remove people.
+  await wake(guest);
+  await guest.getByRole("button", { name: "2 people" }).click();
+  const guestList = guest.getByRole("dialog", { name: "People in this call" });
+  await expect(guestList.getByText("Hana Host")).toBeVisible();
+  await expect(guestList.getByText("Host", { exact: true })).toBeVisible();
+  await expect(guestList.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+  await guest.keyboard.press("Escape");
+  await wake(host);
+  await host.getByRole("button", { name: "2 people" }).click();
+  const hostList = host.getByRole("dialog", { name: "People in this call" });
+  await expect(hostList.getByText("Gus Guest")).toBeVisible();
+  await expect(hostList.getByText("muted")).toBeVisible({ timeout: 10_000 });
+  await expect(hostList.getByRole("button", { name: /Remove/ })).toHaveCount(1);
+  await host.keyboard.press("Escape");
+
   await wake(host);
   await host.getByRole("button", { name: "More" }).click();
   await host.getByRole("menuitem", { name: "End call for everyone" }).click();
@@ -82,13 +98,10 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await host.goto("/");
   await host.getByRole("button", { name: "Start a call" }).click();
   await joinAs(host, "Hana Host");
-  // Alone, "Invite people" is a button on screen; once others are in, it sits in the menu.
-  const copyInvite = async (fromMenu = false) => {
+  // Alone, "Invite people" is a button on screen.
+  const copyInvite = async () => {
     await wake(host);
-    if (fromMenu) {
-      await host.getByRole("button", { name: "More" }).click();
-      await host.getByRole("menuitem", { name: "Invite people" }).click();
-    } else await host.getByRole("button", { name: "Invite people" }).click();
+    await host.getByRole("button", { name: "Invite people" }).click();
     await expect(host.getByText("Invite link copied")).toBeVisible();
     return host.evaluate(() => navigator.clipboard.readText());
   };
@@ -120,15 +133,24 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await expect(guest.getByText("Hana Host")).toBeVisible({ timeout: 10_000 });
   await expect(host.getByText("Gus Guest")).toBeVisible({ timeout: 10_000 });
 
-  // Reset the link: the new one differs, the old one stops working, the guest stays.
+  // Removing takes two taps.
+  await wake(host);
+  await host.getByRole("button", { name: "2 people" }).click();
+  await host.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(guest.locator('[data-connection="connected"]')).toBeVisible();
+  await host.getByRole("button", { name: "Remove?" }).click();
+  await expect(guest.getByRole("heading", { name: "Removed from the call" })).toBeVisible({ timeout: 15_000 });
+  await expect(host.getByText("Removed. To keep them out, reset the invite link")).toBeVisible();
+  await expect(host.getByRole("button", { name: "Invite people" })).toBeVisible({ timeout: 15_000 });
+
+  // Reset the link: the new one differs, the old one stops working.
   await wake(host);
   await host.getByRole("button", { name: "More" }).click();
   await host.getByRole("menuitem", { name: "Reset invite link" }).click();
   await host.getByRole("button", { name: "Reset link" }).click();
   await expect(host.getByText("New invite link ready")).toBeVisible();
-  const fresh = await copyInvite(true);
+  const fresh = await copyInvite();
   expect(fresh).not.toBe(invite);
-  await expect(host.getByLabel("2 people")).toBeVisible();
 
   const late = await browser.newContext();
   const latePage = await late.newPage();
@@ -141,7 +163,7 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await host.getByRole("button", { name: "More" }).click();
   await host.getByRole("menuitem", { name: "End call for everyone" }).click();
   await host.getByRole("button", { name: "End for everyone" }).click();
-  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
 });
 
