@@ -27,10 +27,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { LinkIcon } from "@/components/ui/icons";
 import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS } from "@/features/media-devices/usePreviewMedia";
+import { callStart, formatDuration } from "@/lib/duration";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
 import { JoinRequests } from "./JoinRequests";
+import { setFacesYou } from "./facing";
 import { NamesProvider } from "./names";
 import { PeoplePanel } from "./PeoplePanel";
 import { useHostAbsence } from "./useHostAbsence";
@@ -107,6 +109,7 @@ function CallInner({
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [swapped, setSwapped] = useState(false);
   const idle = useIdle(3000);
   useWakeLock();
   usePublishPreview(choice, role !== "viewer", setNotice);
@@ -179,10 +182,18 @@ function CallInner({
             ? { label: "Weak connection", dot: "bg-amber" }
             : { label: "Connected", dot: "bg-online" };
   // The label sits on the top-left tile: white on video, dark ink on a light camera-off tile.
-  const topLeft = visible.find((t) => t.source === Track.Source.ScreenShare) ?? visible[0];
+  // In a two-person call the big picture is the other person, or you after a swap.
+  const cams = visible.filter((t) => t.source === Track.Source.Camera);
+  const oneToOne = cams.length === 2 && visible.length === 2 && cams.some((t) => t.participant.isLocal);
+  const topLeft = oneToOne
+    ? cams.find((t) => t.participant.isLocal === swapped)
+    : (visible.find((t) => t.source === Track.Source.ScreenShare) ?? visible[0]);
   const onVideo = connected
     ? !!topLeft && isTrackReference(topLeft) && !topLeft.publication.isMuted
     : choice.cam && !!choice.stream;
+  // All well and someone else here: the green dot says "connected", the words give the call time.
+  const duration = useCallDuration(participants);
+  const showTime = signal.label === "Connected" && duration !== null;
   // Announced to screen readers only when something needs attention.
   const status = signal.label === "Connected" ? null : signal.label;
 
@@ -195,6 +206,9 @@ function CallInner({
         preview={connected ? null : choice.cam ? choice.stream : null}
         previewName={choice.displayName}
         emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start" : ""}
+        controlsVisible={!controlsHidden}
+        swapped={swapped}
+        onSwap={() => setSwapped(!swapped)}
       />
 
       <div
@@ -209,7 +223,13 @@ function CallInner({
         >
           {/* A soft shadow, like the text's, keeps the dot visible on any video without a border. */}
           <span className={`size-2.5 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.45)] transition-colors duration-150 ${signal.dot}`} aria-hidden />
-          {signal.label}
+          {showTime ? (
+            <time className="tabular-nums" aria-label={`Connected, call time ${duration}`}>
+              {duration}
+            </time>
+          ) : (
+            signal.label
+          )}
         </span>
         {/* Alone, "You're the first one here" already says it. */}
         {connected && participants.length > 1 && (
@@ -304,6 +324,7 @@ function usePublishPreview(choice: JoinChoice, publishes: boolean, onNotice: (m:
       return;
     }
     const lp = room.localParticipant;
+    setFacesYou(true); // the join page always opens the front camera
     (async () => {
       try {
         // Wrapped as tracks LiveKit manages (userProvidedTrack = false), not raw tracks:
@@ -368,6 +389,25 @@ function useResumeAfterBackground() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [room]);
+}
+
+/** The call's running time, ticking each second; null until a second person arrives. */
+function useCallDuration(participants: Participant[]): string | null {
+  const start = callStart(participants.map((p) => p.joinedAt));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (start === null) return;
+    // Tick on the call's whole seconds, so phones side by side change at the same moment.
+    let t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const n = Date.now();
+      setNow(n);
+      t = setTimeout(tick, 1000 - ((n - start) % 1000) + 5);
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, [start]);
+  return start === null ? null : formatDuration(now - start);
 }
 
 /** True after `ms` without a touch, click, mouse move or key press. */

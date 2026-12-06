@@ -1,10 +1,12 @@
 "use client";
 
 import { useLocalParticipant, useRoomContext } from "@livekit/components-react";
+import { Track, type LocalVideoTrack } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CamIcon, CamOffIcon, CheckIcon, DoorIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, RefreshIcon, ScreenIcon } from "@/components/ui/icons";
+import { CamIcon, CamOffIcon, CheckIcon, FlipIcon, DoorIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, RefreshIcon, ScreenIcon } from "@/components/ui/icons";
 import type { Role } from "@/lib/validation";
+import { setFacesYou } from "./facing";
 
 interface Props {
   roomId: string;
@@ -31,6 +33,7 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
   const [confirm, setConfirm] = useState<null | "end" | "reset">(null);
   const [ending, setEnding] = useState(false);
   const [caps, setCaps] = useState({ screen: false, fullscreen: false });
+  const [cameras, setCameras] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const publishes = role !== "viewer";
 
@@ -46,6 +49,15 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
       fullscreen: !!document.fullscreenEnabled,
     });
   }, []);
+
+  // How many cameras there are, looked up when the menu opens (names need the permission given at join).
+  useEffect(() => {
+    if (!menuOpen || !publishes) return;
+    void navigator.mediaDevices
+      ?.enumerateDevices()
+      .then((d) => setCameras(d.filter((x) => x.kind === "videoinput").length))
+      .catch(() => {});
+  }, [menuOpen, publishes]);
 
   // Close the menu on an outside tap or Escape.
   useEffect(() => {
@@ -82,6 +94,28 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
       }
     } finally {
       setPending((p) => ({ ...p, [kind]: undefined }));
+    }
+  }
+
+  /**
+   * Front ↔ back on phones (by facing). Elsewhere, the next camera in the list. LiveKit keeps
+   * the new choice, so it is also the camera reopened after the app was in the background.
+   */
+  async function switchCamera() {
+    const track = localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (!track) return onNotice("Turn your camera on first");
+    const now = track.mediaStreamTrack.getSettings();
+    try {
+      if (now.facingMode) {
+        await track.restartTrack({ facingMode: now.facingMode === "environment" ? "user" : "environment" });
+      } else {
+        const ids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput").map((d) => d.deviceId);
+        const next = ids[(ids.indexOf(now.deviceId ?? "") + 1) % ids.length];
+        await track.restartTrack({ deviceId: { exact: next } });
+      }
+      setFacesYou(track.mediaStreamTrack.getSettings().facingMode !== "environment");
+    } catch {
+      onNotice("Couldn't switch camera");
     }
   }
 
@@ -157,6 +191,9 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
                 <MenuItem icon={<LinkIcon className="size-5" />} label="Invite people" onClick={run(onShare)} />
                 {publishes && caps.screen && (
                   <MenuItem icon={<ScreenIcon className="size-5" />} label={screenOn ? "Stop sharing screen" : "Share screen"} onClick={run(() => toggle("screen"))} />
+                )}
+                {publishes && camOn && cameras > 1 && (
+                  <MenuItem icon={<FlipIcon className="size-5" />} label="Switch camera" onClick={run(switchCamera)} />
                 )}
                 {caps.fullscreen && <MenuItem icon={<ExpandIcon className="size-5" />} label="Full screen" onClick={run(toggleFullscreen)} />}
                 {role === "host" && (

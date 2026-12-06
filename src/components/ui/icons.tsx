@@ -53,6 +53,10 @@ export const CheckIcon = ({ className }: P) => (
 export const DoorIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M5 20.5h14M7 20.5V4.5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 12.5h.01" /></svg>
 );
+/** A camera with a turning arrow: front ↔ back. */
+export const FlipIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M3.5 8.5a2 2 0 0 1 2-2h2l1.5-2h6l1.5 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM9 13a3 3 0 0 1 5.2-2M15 12.5a3 3 0 0 1-5.2 2M14.5 9.5V11h-1.5M9.5 16v-1.5H11" /></svg>
+);
 /** Two arrows chasing: a fresh link. */
 export const RefreshIcon = ({ className }: P) => (
   <svg {...base} className={className}><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1M17.5 3.5v3.4h-3.4M6.5 20.5v-3.4h3.4" /></svg>

@@ -44,6 +44,15 @@ test("two participants see each other, then the host ends the room", async ({ br
   await expect(host.getByLabel("2 people")).toBeVisible();
   await expect(guest.getByText("Hana Host")).toBeVisible();
 
+  // Two people: the other person fills the screen, you sit in a corner window you can swap.
+  await expect(host.getByRole("button", { name: "Swap views" })).toBeVisible();
+  // The call timer: the same running time on both sides.
+  const timeOf = async (p: Page) => (await p.getByLabel(/^Connected, call time /).getAttribute("aria-label"))?.replace("Connected, call time ", "");
+  await expect.poll(() => timeOf(host), { timeout: 10_000 }).toMatch(/^0:0[1-9]$/);
+  const [h, g] = await Promise.all([timeOf(host), timeOf(guest)]);
+  const secs = (s?: string) => Number(s?.split(":")[1]);
+  expect(Math.abs(secs(h) - secs(g))).toBeLessThanOrEqual(1);
+
   // Guests get no host controls.
   await wake(guest);
   await guest.getByRole("button", { name: "More" }).click();
@@ -244,6 +253,19 @@ test("a tampered invite is rejected without revealing whether the room exists", 
   await page.getByLabel("Your name").fill("Mallory");
   await page.getByRole("button", { name: "Join now" }).click();
   await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
+});
+
+test("HowdyFace can be installed to the home screen, and nothing is cached on the device", async ({ page, request }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(href).toBeTruthy();
+  const manifest = (await (await request.get(href!)).json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string; purpose?: string }[] };
+  expect(manifest).toMatchObject({ name: "HowdyFace", display: "standalone", start_url: "/" });
+  expect(manifest.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
+  expect(manifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
+  for (const icon of manifest.icons) expect((await request.get(icon.src)).headers()["content-type"]).toBe("image/png");
+  // No service worker: call links and pages are never stored on the phone.
+  expect(await page.evaluate(async () => (await navigator.serviceWorker?.getRegistrations())?.length ?? 0)).toBe(0);
 });
 
 test("security headers are present", async ({ request }) => {

@@ -5,6 +5,7 @@ import { ParticipantEvent, Track, type Participant } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MicOffIcon, Sparks } from "@/components/ui/icons";
 import { gridShape } from "./grid";
+import { useFacesYou } from "./facing";
 import { useDisplayName } from "./names";
 import { initials, toneFor } from "./people";
 
@@ -14,21 +15,24 @@ interface Props {
   preview: MediaStream | null;
   previewName: string;
   emptyText: string;
+  /** While the control bar shows, name labels near the bottom step up out of its way. */
+  controlsVisible: boolean;
+  /** Two-person call: you in the big picture instead of them. */
+  swapped: boolean;
+  onSwap: () => void;
 }
+
+type Variant = "grid" | "full" | "pip";
 
 const key = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}:${t.source}`;
 
-export function VideoStage({ tracks, preview, previewName, emptyText }: Props) {
+export function VideoStage({ tracks, preview, previewName, emptyText, controlsVisible, swapped, onSwap }: Props) {
   const portrait = usePortrait();
   const screen = tracks.find((t) => t.source === Track.Source.ScreenShare && isTrackReference(t));
   const cameras = tracks.filter((t) => t.source === Track.Source.Camera);
 
-  const tile = (t: TrackReferenceOrPlaceholder, compact = false) => (
-    <Tile
-      key={key(t)}
-      trackRef={t}
-      compact={compact}
-    />
+  const tile = (t: TrackReferenceOrPlaceholder, compact = false, lift = false, variant: Variant = "grid") => (
+    <Tile key={key(t)} trackRef={t} compact={compact} lift={lift} variant={variant} />
   );
 
   const shell = "flex min-h-0 flex-1 gap-2 p-2";
@@ -69,13 +73,41 @@ export function VideoStage({ tracks, preview, previewName, emptyText }: Props) {
     );
   }
 
+  // Two people: the other person fills the screen, you sit in a small corner window,
+  // like a phone call. Tap the corner window to swap.
+  const mine = cameras.find((c) => c.participant.isLocal);
+  const theirs = cameras.find((c) => !c.participant.isLocal);
+  if (cameras.length === 2 && mine && theirs) {
+    const [main, corner] = swapped ? [mine, theirs] : [theirs, mine];
+    return (
+      <div className="relative min-h-0 flex-1">
+        {tile(main, false, controlsVisible, "full")}
+        <button
+          type="button"
+          aria-label="Swap views"
+          onClick={onSwap}
+          className={`absolute right-3 z-10 overflow-hidden rounded-[16px] shadow-[0_6px_24px_rgb(38_9_89/0.18)] transition-transform duration-200 ease-[var(--ease-out)] active:scale-95 ${
+            portrait ? "aspect-[3/4] w-[28vw] max-w-36" : "aspect-[4/3] h-[30dvh] max-h-36"
+          }`}
+          style={{
+            bottom: "max(0.75rem, env(safe-area-inset-bottom))",
+            transform: controlsVisible ? "translateY(calc(-1 * var(--bar-lift)))" : undefined,
+          }}
+        >
+          {tile(corner, true, false, "pip")}
+        </button>
+      </div>
+    );
+  }
+
   const { cols, rows } = gridShape(cameras.length, portrait);
+  const lastRow = (rows - 1) * cols;
   return (
     <div
       className="grid min-h-0 flex-1 gap-2 p-2"
       style={{ ...pad, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
     >
-      {cameras.map((c) => tile(c))}
+      {cameras.map((c, i) => tile(c, false, controlsVisible && i >= lastRow))}
     </div>
   );
 }
@@ -102,7 +134,7 @@ function Avatar({ name, compact }: { name: string; compact: boolean }) {
   );
 }
 
-function Tile({ trackRef, compact }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean }) {
+function Tile({ trackRef, compact, lift, variant }: { trackRef: TrackReferenceOrPlaceholder; compact: boolean; lift: boolean; variant: Variant }) {
   const p = trackRef.participant;
   const speaking = useIsSpeaking(p);
   const videoMuted = useIsMuted(trackRef);
@@ -111,18 +143,19 @@ function Tile({ trackRef, compact }: { trackRef: TrackReferenceOrPlaceholder; co
   const paused = useBandwidthPaused(trackRef);
   const showVideo = isTrackReference(trackRef) && !videoMuted && !paused;
   const name = useDisplayName(p);
+  const facesYou = useFacesYou();
   const label = isScreen ? `${p.isLocal ? "Your" : `${name}'s`} screen` : p.isLocal ? "You" : name;
 
   return (
     <div
-      className={`group relative size-full overflow-hidden rounded-[20px] transition-shadow duration-150 ${showVideo ? "bg-sunken" : toneFor(p.identity)} ${
+      className={`group relative size-full overflow-hidden transition-shadow duration-150 ${variant === "full" ? "" : variant === "pip" ? "rounded-[16px]" : "rounded-[20px]"} ${showVideo ? "bg-sunken" : toneFor(p.identity)} ${
         speaking && !isScreen ? "shadow-[inset_0_0_0_2px_var(--color-sun)]" : ""
       }`}
     >
       {showVideo ? (
         <VideoTrack
           trackRef={trackRef}
-          className={`size-full ${isScreen ? "object-contain" : "object-cover"} ${p.isLocal && !isScreen ? "-scale-x-100" : ""}`}
+          className={`size-full ${isScreen ? "object-contain" : "object-cover"} ${p.isLocal && !isScreen && facesYou ? "-scale-x-100" : ""}`}
         />
       ) : (
         <div className="grid size-full place-items-center">
@@ -134,11 +167,21 @@ function Tile({ trackRef, compact }: { trackRef: TrackReferenceOrPlaceholder; co
           Weak connection, voice only
         </span>
       )}
-      <span className="glass absolute bottom-2.5 left-2.5 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-text">
+      {/* The corner window needs no label: it is you, or the person you swapped in. */}
+      {variant !== "pip" && (
+      <span
+        className="glass absolute left-2.5 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-text transition-transform duration-200 ease-[var(--ease-out)]"
+        style={{
+          bottom: variant === "full" ? "max(0.625rem, env(safe-area-inset-bottom))" : "0.625rem",
+          left: variant === "full" ? "max(0.625rem, env(safe-area-inset-left))" : undefined,
+          transform: lift ? "translateY(calc(-1 * var(--bar-lift)))" : undefined,
+        }}
+      >
         {micMuted && !isScreen && <MicOffIcon className="size-3.5 shrink-0 text-danger" />}
         <span className="truncate">{label}</span>
         {speaking && !isScreen && <Sparks className="shrink-0 text-sun-hover" />}
       </span>
+      )}
     </div>
   );
 }

@@ -89,3 +89,20 @@ describe("grid shape", () => {
     expect(gridShape(2, false)).toEqual({ cols: 2, rows: 1 });
   });
 });
+
+describe("call duration", async () => {
+  const { callStart, formatDuration } = await import("@/lib/duration");
+  it("reads like a phone's call timer", () => {
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(42_900)).toBe("0:42");
+    expect(formatDuration(12 * 60_000 + 5_000)).toBe("12:05");
+    expect(formatDuration(3_600_000 + 2 * 60_000 + 9_000)).toBe("1:02:09");
+    expect(formatDuration(-5_000)).toBe("0:00");
+  });
+  it("starts when the second person arrives, the same for everyone", () => {
+    const t = (s: number) => new Date(s * 1000);
+    expect(callStart([t(100)])).toBeNull();
+    expect(callStart([t(300), t(100), undefined, t(200)])).toBe(200_000);
+    expect(callStart([undefined, t(100)])).toBeNull();
+  });
+});

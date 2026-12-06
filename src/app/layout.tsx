@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   metadataBase: siteUrl,
   ...shareMetadata("HowdyFace", "Private video calls in your browser. No account, no app. Face-to-face, then gone."),
   robots: { index: false, follow: false },
+  // iPhone: "Add to Home Screen" opens full screen, with the status bar over Howdy's blue.
+  appleWebApp: { capable: true, title: "HowdyFace", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

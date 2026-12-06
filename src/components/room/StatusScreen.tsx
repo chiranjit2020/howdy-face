@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Brand } from "./Brand";
+import { InstallOffer } from "./InstallOffer";
 
 /**
  * Left, ended, removed, invalid link, lost connection. One calm centred block on Howdy's
@@ -10,12 +11,15 @@ export function StatusScreen({
   message,
   action,
   secondary,
+  offerInstall = false,
 }: {
   title: string;
   message: string;
   action?: React.ReactNode;
   /** Replaces the "Back to home" link (the waiting screen offers "Cancel" instead). */
   secondary?: React.ReactNode;
+  /** After a call: offer to keep HowdyFace on the home screen. */
+  offerInstall?: boolean;
 }) {
   return (
     <main className="app-shell grid place-items-center bg-sky px-6 text-white">
@@ -36,6 +40,7 @@ export function StatusScreen({
             </Link>
           )}
         </div>
+        {offerInstall && <InstallOffer />}
       </section>
     </main>
   );
