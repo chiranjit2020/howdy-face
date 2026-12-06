@@ -162,8 +162,8 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
             onVideo ? "text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]" : "text-text"
           }`}
         >
-          {/* The white ring keeps the dot visible on dark video and light tiles alike. */}
-          <span className={`size-2.5 rounded-full shadow-[0_0_0_2px_rgb(255_255_255/0.9)] transition-colors duration-150 ${signal.dot}`} aria-hidden />
+          {/* A soft shadow, like the text's, keeps the dot visible on any video without a border. */}
+          <span className={`size-2.5 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.45)] transition-colors duration-150 ${signal.dot}`} aria-hidden />
           {signal.label}
         </span>
         {/* Alone, "You're the first one here" already says it. */}
