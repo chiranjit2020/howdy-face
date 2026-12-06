@@ -6,6 +6,7 @@ const { UpstashClient } = await import("@/server/upstash");
 const { RedisStore, ENDED_MARKER_MS } = await import("@/server/store");
 const { RedisLimiter } = await import("@/server/rate-limit");
 const { createRoom, authorizeJoin, endRoom, ROOM_MAX_LIFETIME_MS } = await import("@/server/rooms");
+const { createJoinRequest, decideJoinRequest, pollJoinRequest, rotateInvite, waitingRequests, REQUEST_TTL_MS } = await import("@/server/rooms");
 
 /**
  * A tiny stand-in for Upstash's REST API that implements the commands we use,
@@ -35,6 +36,29 @@ function fakeUpstash(now: () => number) {
         return data.delete(a[0]) ? 1 : 0;
       case "EXISTS":
         return live(a[0]) ? 1 : 0;
+      // Sets are kept as JSON arrays; enough for the waiting-room index.
+      case "SADD":
+      case "SREM": {
+        const e = live(a[0]);
+        const set = new Set<string>(e ? (JSON.parse(e.value) as string[]) : []);
+        const members = args.slice(2);
+        for (const m of members) if (name.toUpperCase() === "SADD") set.add(m); else set.delete(m);
+        if (set.size) data.set(a[0], { value: JSON.stringify([...set]), expiresAt: e?.expiresAt });
+        else data.delete(a[0]);
+        return members.length;
+      }
+      case "SMEMBERS": {
+        const e = live(a[0]);
+        return e ? (JSON.parse(e.value) as string[]) : [];
+      }
+      case "MGET":
+        return args.slice(1).map((k) => live(k)?.value ?? null);
+      case "PEXPIRE": {
+        const e = live(a[0]);
+        if (!e) return 0;
+        e.expiresAt = now() + Number(a[1]);
+        return 1;
+      }
       case "EVAL": {
         // Our INCR-with-expiry script: EVAL script 1 key windowMs
         const key = a[2];
@@ -107,6 +131,43 @@ describe("Redis room store", () => {
     const r = await createRoom("meeting", s, now);
     now += ROOM_MAX_LIFETIME_MS;
     expect((await authorizeJoin(r.roomId, r.inviteSecret, s)).ok).toBe(false);
+  });
+});
+
+describe("Redis waiting room", () => {
+  it("lists, admits and forgets join requests, every key expiring on its own", async () => {
+    let now = 1_000_000;
+    const f = fakeUpstash(() => now);
+    const s = new RedisStore(f.client, () => now);
+    const r = await createRoom("meeting", s, now);
+    const room = (await s.get(r.roomId))!;
+    const a = await createJoinRequest(room, "Asha", s, now);
+    now += 5;
+    const b = await createJoinRequest(room, "Ben", s, now);
+    expect((await waitingRequests(r.roomId, s)).map((q) => q.name)).toEqual(["Asha", "Ben"]);
+    for (const [key, entry] of f.data) {
+      expect(entry.expiresAt, key).toBeDefined();
+      expect(entry.value).not.toContain(a.requestSecret);
+    }
+
+    await decideJoinRequest(r.roomId, a.requestId, true, s);
+    expect((await pollJoinRequest(r.roomId, a.requestId, a.requestSecret, s, now)).state).toBe("admitted");
+    expect((await waitingRequests(r.roomId, s)).map((q) => q.name)).toEqual(["Ben"]);
+
+    // Ben stops checking in: his request lapses and leaves the index.
+    now += REQUEST_TTL_MS;
+    expect(await waitingRequests(r.roomId, s)).toEqual([]);
+    expect(await pollJoinRequest(r.roomId, b.requestId, b.requestSecret, s, now)).toEqual({ state: "expired" });
+  });
+
+  it("resets the invite: the old code's key is deleted", async () => {
+    const f = fakeUpstash(() => 0);
+    const s = new RedisStore(f.client, () => 0);
+    const r = await createRoom("meeting", s, 0);
+    const fresh = await rotateInvite((await s.get(r.roomId))!, s);
+    expect(await authorizeJoin(r.roomId, r.inviteSecret, s)).toEqual({ ok: false, reason: "unavailable" });
+    expect(await authorizeJoin(r.roomId, fresh, s)).toMatchObject({ ok: true, isHost: false });
+    expect([...f.data.keys()].filter((k) => k.startsWith("hf:code:"))).toHaveLength(1);
   });
 });
 

@@ -5,6 +5,7 @@ import { ParticipantEvent, Track, type Participant } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MicOffIcon, Sparks } from "@/components/ui/icons";
 import { gridShape } from "./grid";
+import { useDisplayName } from "./names";
 import { initials, toneFor } from "./people";
 
 interface Props {
@@ -113,7 +114,7 @@ function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlace
   const isScreen = trackRef.source === Track.Source.ScreenShare;
   const paused = useBandwidthPaused(trackRef);
   const showVideo = isTrackReference(trackRef) && !videoMuted && !paused;
-  const name = p.name || "Guest";
+  const name = useDisplayName(p);
   const label = isScreen ? `${p.isLocal ? "Your" : `${name}'s`} screen` : p.isLocal ? "You" : name;
 
   return (

@@ -3,7 +3,7 @@
 import { useLocalParticipant, useRoomContext } from "@livekit/components-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CamIcon, CamOffIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, ScreenIcon } from "@/components/ui/icons";
+import { CamIcon, CamOffIcon, CheckIcon, DoorIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, RefreshIcon, ScreenIcon } from "@/components/ui/icons";
 import type { Role } from "@/lib/validation";
 
 interface Props {
@@ -12,18 +12,23 @@ interface Props {
   hostSecret?: string;
   onNotice: (msg: string) => void;
   onShare: () => Promise<void>;
+  /** Host only: the waiting room switch and resetting the invite link. */
+  askToJoin: boolean;
+  onToggleAskToJoin: () => void;
+  onResetInvite: () => Promise<void>;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
 }
 
 type Kind = "mic" | "cam" | "screen";
 
-export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOpen, setMenuOpen }: Props) {
+export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJoin, onToggleAskToJoin, onResetInvite, menuOpen, setMenuOpen }: Props) {
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   // Optimistic state: a toggle flips the instant it is pressed and only flips back if the device refuses.
   const [pending, setPending] = useState<Partial<Record<Kind, boolean>>>({});
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  // A menu action that needs a second tap: ending the call, or resetting the link.
+  const [confirm, setConfirm] = useState<null | "end" | "reset">(null);
   const [ending, setEnding] = useState(false);
   const [caps, setCaps] = useState({ screen: false, fullscreen: false });
   const menuRef = useRef<HTMLDivElement>(null);
@@ -48,7 +53,7 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
     const close = (e: PointerEvent | KeyboardEvent) => {
       if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) {
         setMenuOpen(false);
-        setConfirmEnd(false);
+        setConfirm(null);
       }
     };
     window.addEventListener("pointerdown", close);
@@ -99,7 +104,7 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
     }).catch(() => null);
     if (!res?.ok) {
       setEnding(false);
-      setConfirmEnd(false);
+      setConfirm(null);
       onNotice("Couldn't end the call. Try again");
     }
     // On success LiveKit disconnects everyone with ROOM_DELETED, which shows the ended screen.
@@ -118,13 +123,32 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
       <div ref={menuRef} className="relative">
         {menuOpen && (
           <div role="menu" className="glass appear absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-[20px] p-1.5 text-sm font-medium text-text">
-            {confirmEnd ? (
+            {confirm === "end" ? (
               <div className="flex flex-col gap-2 p-2">
                 <p className="px-1 pb-1">End the call for everyone?</p>
                 <Button variant="danger" className="h-10" onClick={() => void endForAll()} aria-busy={ending}>
                   End for everyone
                 </Button>
-                <Button variant="secondary" className="h-10" onClick={() => setConfirmEnd(false)}>
+                <Button variant="secondary" className="h-10" onClick={() => setConfirm(null)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : confirm === "reset" ? (
+              <div className="flex flex-col gap-2 p-2">
+                <p className="px-1">Reset the invite link?</p>
+                <p className="px-1 pb-1 text-xs font-normal text-text-2">The old link stops working. People already here stay.</p>
+                <Button
+                  variant="primary"
+                  className="h-10"
+                  onClick={() => {
+                    setConfirm(null);
+                    setMenuOpen(false);
+                    void onResetInvite();
+                  }}
+                >
+                  Reset link
+                </Button>
+                <Button variant="secondary" className="h-10" onClick={() => setConfirm(null)}>
                   Cancel
                 </Button>
               </div>
@@ -138,7 +162,15 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
                 {role === "host" && (
                   <>
                     <div className="mx-3 my-1 h-px bg-line" />
-                    <MenuItem icon={<PowerIcon className="size-5" />} label="End call for everyone" danger onClick={() => setConfirmEnd(true)} />
+                    <MenuItem
+                      icon={<DoorIcon className="size-5" />}
+                      label="Ask before people join"
+                      checked={askToJoin}
+                      onClick={onToggleAskToJoin}
+                    />
+                    <MenuItem icon={<RefreshIcon className="size-5" />} label="Reset invite link" onClick={() => setConfirm("reset")} />
+                    <div className="mx-3 my-1 h-px bg-line" />
+                    <MenuItem icon={<PowerIcon className="size-5" />} label="End call for everyone" danger onClick={() => setConfirm("end")} />
                   </>
                 )}
               </>
@@ -177,7 +209,7 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
             aria-expanded={menuOpen}
             onClick={() => {
               setMenuOpen(!menuOpen);
-              setConfirmEnd(false);
+              setConfirm(null);
             }}
           >
             <MoreIcon />
@@ -191,16 +223,32 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, menuOp
   );
 }
 
-function MenuItem({ icon, label, onClick, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  danger = false,
+  checked,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  /** Makes it a switch: a check shows while it is on. */
+  checked?: boolean;
+}) {
+  const isSwitch = checked !== undefined;
   return (
     <button
       type="button"
-      role="menuitem"
+      role={isSwitch ? "menuitemcheckbox" : "menuitem"}
+      aria-checked={isSwitch ? checked : undefined}
       onClick={onClick}
       className={`flex h-11 w-full items-center gap-3 rounded-[14px] px-3 text-left transition-colors duration-100 hover:bg-white/80 active:bg-white ${danger ? "text-danger" : ""}`}
     >
       {icon}
-      {label}
+      <span className="flex-1">{label}</span>
+      {isSwitch && <CheckIcon className={`size-5 text-sky-ink transition-opacity duration-100 ${checked ? "opacity-100" : "opacity-0"}`} />}
     </button>
   );
 }

@@ -80,6 +80,9 @@ export const LIMITS = {
   join: { limit: 30, windowMs: 10 * MINUTE },
   joinFailed: { limit: 10, windowMs: 10 * MINUTE },
   hostAction: { limit: 60, windowMs: MINUTE },
+  // A waiting guest checks in every 2 s for up to 10 min (300); room for a few on one network.
+  requestPoll: { limit: 900, windowMs: 10 * MINUTE },
+  hostCheck: { limit: 20, windowMs: MINUTE },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;
