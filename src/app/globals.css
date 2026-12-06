@@ -27,6 +27,7 @@
   --color-danger: #ca054d; /* Howdy crimson */
   --color-danger-soft: #fce4ee;
   --color-online: #23a26d;
+  --color-amber: #f59e0b; /* weak connection */
 
   /* Pastel tiles for people with their camera off (Howdy's soft palette). */
   --color-peach: #ffd0c2;

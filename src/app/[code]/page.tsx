@@ -7,10 +7,14 @@ import { livekitUrlOrNull } from "@/server/livekit";
 
 // What a link shows when pasted into WhatsApp, Telegram, iMessage and the like. The same
 // for every call: nothing about the call or the person sharing it is revealed.
-export const metadata: Metadata = shareMetadata(
-  "Join my video call on HowdyFace",
-  "No account, no app. The link ends when the call does.",
-);
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+  const code = normalizeCode(decodeURIComponent((await params).code));
+  return shareMetadata(
+    "Join my video call on HowdyFace",
+    "No account, no app. The link ends when the call does.",
+    code ? `/${formatCode(code)}` : "/",
+  );
+}
 
 /**
  * A guest link: /kmtp-wqrs-bhdz. The page itself never looks the code up (that would let
