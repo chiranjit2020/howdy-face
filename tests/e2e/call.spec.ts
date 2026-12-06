@@ -44,6 +44,12 @@ test("two participants see each other, then the host ends the room", async ({ br
   await expect(host.getByLabel("2 people")).toBeVisible();
   await expect(guest.getByText("Hana Host")).toBeVisible();
 
+  // Each person's own name is watermarked across their call (a screen-recording deterrent).
+  const marks = (p: Page, name: string) => p.locator("[aria-hidden] span", { hasText: name }).count();
+  expect(await marks(host, "Hana Host")).toBeGreaterThan(20);
+  expect(await marks(guest, "Gus Guest")).toBeGreaterThan(20);
+  expect(await marks(guest, "Hana Host")).toBe(0);
+
   // Two people: the other person fills the screen, you sit in a corner window you can swap.
   await expect(host.getByRole("button", { name: "Swap views" })).toBeVisible();
   // The call timer: the same running time on both sides.
