@@ -1,16 +1,23 @@
 import Link from "next/link";
-import { TopBar } from "./Brand";
+import { Brand } from "./Brand";
 
+/**
+ * Left, ended, removed, invalid link, lost connection. One calm centred block on Howdy's
+ * sky blue, like the home page: logo, what happened, what to do next.
+ */
 export function StatusScreen({ title, message, action }: { title: string; message: string; action?: React.ReactNode }) {
   return (
-    <main className="app-shell flex flex-col bg-page">
-      <TopBar />
-      <section className="appear mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 px-6 pb-16">
-        <h1 className="font-display text-3xl font-semibold tracking-[-0.01em]">{title}</h1>
-        <p className="text-text-2">{message}</p>
-        <div className="mt-5 flex flex-wrap gap-3">
+    <main className="app-shell grid place-items-center bg-sky px-6 text-white">
+      <section className="appear flex w-full max-w-sm flex-col items-center text-center">
+        <Brand />
+        <h1 className="mt-10 text-balance text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+        <p className="mt-2 text-balance text-white/85">{message}</p>
+        <div className="mt-8 flex w-full flex-col items-center gap-3">
           {action}
-          <Link href="/" className="btn btn-secondary">
+          <Link
+            href="/"
+            className="rounded-full px-4 py-2 text-sm font-semibold text-white/90 underline-offset-4 transition-colors duration-100 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white"
+          >
             Back to home
           </Link>
         </div>

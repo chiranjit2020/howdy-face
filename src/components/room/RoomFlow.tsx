@@ -138,7 +138,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
         />
       );
     case "invalid":
-      return <StatusScreen title="Link not valid" message="This invite link is incomplete, expired, or the call no longer exists" />;
+      return <StatusScreen title="Link not valid" message="This link is incomplete, or the call it belonged to is over" />;
     case "prejoin":
       return (
         <PreJoin isHost={!!secrets.host} willPublish={willPublish} media={media} busy={joining} error={joinError} onJoin={join} />
@@ -162,9 +162,9 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       return (
         <StatusScreen
           title="You left the call"
-          message="The call stays open for the others until it ends"
+          message="The call carries on for the others until it ends"
           action={
-            <Button variant="primary" onClick={() => setStage({ kind: "prejoin" })}>
+            <Button variant="primary" className="min-w-48" onClick={() => setStage({ kind: "prejoin" })}>
               Rejoin
             </Button>
           }
@@ -173,14 +173,14 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
     case "removed":
       return <StatusScreen title="Removed from the call" message="The host removed you from this call" />;
     case "ended":
-      return <StatusScreen title="This call has ended" message="The room has been deleted and its link no longer works" />;
+      return <StatusScreen title="This call has ended" message="The room is deleted and its link no longer works" />;
     case "failed":
       return (
         <StatusScreen
           title="Disconnected"
           message={stage.message}
           action={
-            <Button variant="primary" onClick={() => setStage({ kind: "prejoin" })}>
+            <Button variant="primary" className="min-w-48" onClick={() => setStage({ kind: "prejoin" })}>
               Try again
             </Button>
           }
