@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isTrackReference,
   LiveKitRoom,
   RoomAudioRenderer,
   useAudioPlayback,
@@ -118,14 +119,24 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
     if (!res.ok) setNotice("Couldn't remove that person");
   }
 
-  const status =
-    connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting
-      ? "Reconnecting"
-      : !connected
-        ? "Connecting"
-        : quality === ConnectionQuality.Poor
-          ? "Weak connection"
-          : null;
+  // One dot and a word, no pill: it reads as information, not as a button.
+  const signal: { label: string; dot: string } =
+    connection === ConnectionState.Disconnected
+      ? { label: "Disconnected", dot: "bg-danger" }
+      : connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting
+        ? { label: "Reconnecting…", dot: "bg-sky" }
+        : !connected
+          ? { label: "Connecting…", dot: "bg-sky" }
+          : quality === ConnectionQuality.Poor
+            ? { label: "Weak connection", dot: "bg-amber" }
+            : { label: "Connected", dot: "bg-online" };
+  // The label sits on the top-left tile: white on video, dark ink on a light camera-off tile.
+  const topLeft = visible.find((t) => t.source === Track.Source.ScreenShare) ?? visible[0];
+  const onVideo = connected
+    ? !!topLeft && isTrackReference(topLeft) && !topLeft.publication.isMuted
+    : choice.cam && !!choice.stream;
+  // Announced to screen readers only when something needs attention.
+  const status = signal.label === "Connected" ? null : signal.label;
 
   const fade = `transition-[opacity,transform] duration-200 ease-[var(--ease-out)] ${controlsHidden ? "pointer-events-none opacity-0" : "opacity-100"}`;
 
@@ -141,21 +152,20 @@ function CallInner({ roomId, inviteUrl, role, mode, choice, hostSecret }: { room
         emptyText={mode === "broadcast" && role !== "host" ? "Waiting for the host to start" : ""}
       />
 
-      {/* Nothing here while all is well: a dot that only says "fine" looked like a button.
-          Words appear only when something needs attention. */}
       <div
         data-connection={connected ? "connected" : "connecting"}
         className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-start justify-between p-4 ${fade}`}
         style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
       >
-        {status ? (
-          <span className="glass appear flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-text">
-            <span className="size-2 rounded-full bg-sun-hover" aria-hidden />
-            {status}
-          </span>
-        ) : (
-          <span className="sr-only">Connected</span>
-        )}
+        <span
+          className={`flex h-9 items-center gap-2 pl-1 text-sm font-semibold transition-colors duration-150 ${
+            onVideo ? "text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]" : "text-text"
+          }`}
+        >
+          {/* The white ring keeps the dot visible on dark video and light tiles alike. */}
+          <span className={`size-2.5 rounded-full shadow-[0_0_0_2px_rgb(255_255_255/0.9)] transition-colors duration-150 ${signal.dot}`} aria-hidden />
+          {signal.label}
+        </span>
         {/* Alone, "You're the first one here" already says it. */}
         {connected && participants.length > 1 && (
           <span className="glass ml-auto flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium tabular-nums text-text" aria-label={`${participants.length} ${participants.length === 1 ? "person" : "people"}`}>
