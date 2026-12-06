@@ -1,8 +1,8 @@
 "use client";
 
 import { isTrackReference, useIsMuted, useIsSpeaking, VideoTrack, type TrackReferenceOrPlaceholder } from "@livekit/components-react";
-import { Track, type Participant } from "livekit-client";
-import { useEffect, useRef, useState } from "react";
+import { ParticipantEvent, Track, type Participant } from "livekit-client";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MicOffIcon, Sparks } from "@/components/ui/icons";
 import { gridShape } from "./grid";
 import { initials, toneFor } from "./people";
@@ -111,7 +111,8 @@ function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlace
   const videoMuted = useIsMuted(trackRef);
   const micMuted = useIsMuted({ participant: p, source: Track.Source.Microphone });
   const isScreen = trackRef.source === Track.Source.ScreenShare;
-  const showVideo = isTrackReference(trackRef) && !videoMuted;
+  const paused = useBandwidthPaused(trackRef);
+  const showVideo = isTrackReference(trackRef) && !videoMuted && !paused;
   const name = p.name || "Guest";
   const label = isScreen ? `${p.isLocal ? "Your" : `${name}'s`} screen` : p.isLocal ? "You" : name;
 
@@ -131,6 +132,11 @@ function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlace
           <Avatar name={name} compact={compact} />
         </div>
       )}
+      {paused && (
+        <span className="glass absolute left-1/2 top-2.5 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium text-text-2">
+          Weak connection, voice only
+        </span>
+      )}
       <span className="glass absolute bottom-2.5 left-2.5 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-text">
         {micMuted && !isScreen && <MicOffIcon className="size-3.5 shrink-0 text-danger" />}
         <span className="truncate">{label}</span>
@@ -146,6 +152,31 @@ function Tile({ trackRef, compact, onRemove }: { trackRef: TrackReferenceOrPlace
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * True while the server holds back someone's video because the link can't carry it.
+ * Showing their initials then reads as "weak signal"; a frozen last frame reads as "the app hung".
+ * Their voice keeps playing either way.
+ */
+function useBandwidthPaused(trackRef: TrackReferenceOrPlaceholder) {
+  const p = trackRef.participant;
+  const pub = trackRef.publication;
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (p.isLocal) return () => {};
+      p.on(ParticipantEvent.TrackStreamStateChanged, notify);
+      return () => {
+        p.off(ParticipantEvent.TrackStreamStateChanged, notify);
+      };
+    },
+    [p],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => !p.isLocal && pub?.track?.streamState === Track.StreamState.Paused,
+    () => false,
   );
 }
 
