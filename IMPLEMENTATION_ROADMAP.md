@@ -32,6 +32,10 @@ The phases below still apply. Phases 2–4 shrink to hardening and filling gaps 
 
 Connection panel (tap the call time), audio-first fallback for your own camera, reconnect count, and browser tests for a TURN-relay-only call, a UDP-blocked network (TCP reconnect) and a simulated slow viewer link. Numbers and what is still unverified (TURN over TLS, real weak mobile signal, phone CPU/battery): `PERFORMANCE.md`.
 
+### 2026-12-08: Phase 9 built
+
+End-to-end encryption (key in the invite fragment, key rotation on link reset, "open the whole link" for keyless codes), HTTP-level authorisation and room-isolation tests, CSRF check, cleanup check against LiveKit, secret checks on the browser bundle and the git history, dependency audit. Results: `SECURITY_TEST_PLAN.md`.
+
 ### Adjustment to the brief, with reason
 
 **Phase 3 "two browser participants" uses a loopback connection (two peer connections in one page), not a throwaway signaling server.** A temporary P2P signaling service would be discarded in Phase 4 and adds attack surface. A loopback gives the same insight into ICE candidates, DTLS, codecs and `getStats`. Real two-browser testing then happens in Phase 4 through LiveKit. Tell me if you want a real P2P prototype anyway.
@@ -56,7 +60,7 @@ Connection panel (tap the call time), audio-first fallback for your own camera, 
 
 ## Known risks and technical limitations
 
-1. **SFU sees media without E2EE.** Until Phase 9 delivers tested E2EE, the honest claim is "encrypted in transit". LiveKit's built-in E2EE uses a shared room key. Per-participant revocation needs a custom key provider. Signaling is never E2EE [V].
+1. **E2EE trusts the served web app and the link** (built in Phase 9, see `THREAT_MODEL.md` I4). Signaling metadata is never E2EE [V]. Removing someone cuts them off only after the host also resets the link (key rotation).
 2. **Provider retention is outside our control.** LiveKit Cloud keeps telemetry for up to 60 days as controller [V]. Vercel keeps runtime logs for 1 h–1 day by plan [V], and edge/firewall metadata is unverified. "No data kept" can only be claimed about **our application data**.
 3. **Free-tier limits:** 5,000 LiveKit participant-minutes and 100 concurrent per month, 500K Upstash commands per month [V]. Admission polling and rate limiting use commands, so this must be monitored.
 4. **iOS Safari:** no Fullscreen API for arbitrary elements, background tabs suspend camera and mic, autoplay rules apply [A]. A background call cannot be promised.

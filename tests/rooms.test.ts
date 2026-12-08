@@ -17,6 +17,15 @@ describe("room lifecycle", () => {
     expect(await authorizeJoin(r.roomId, r.hostSecret, s)).toMatchObject({ ok: true, isHost: true });
   });
 
+  it("marks new rooms end-to-end encrypted, storing no key", async () => {
+    const s = new MemoryStore();
+    const r = await createRoom("meeting", s);
+    const d = await authorizeJoin(r.roomId, r.inviteSecret, s);
+    expect(d.ok && d.room.e2ee).toBe(true);
+    // Only the flag: nothing key-like beyond the two secret hashes.
+    expect(Object.keys(d.ok ? d.room : {}).sort()).toEqual(["createdAt", "e2ee", "expiresAt", "hostKeyHash", "inviteHash", "mode", "roomId"]);
+  });
+
   it("gives the same answer for an unknown room and a wrong secret (no enumeration)", async () => {
     const s = new MemoryStore();
     const r = await createRoom("meeting", s);

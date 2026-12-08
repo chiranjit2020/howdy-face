@@ -10,7 +10,7 @@ Email the maintainer (address to be published on the site with the Terms, decisi
 
 | We say | We do not say |
 |---|---|
-| Calls are **encrypted in transit** (WebRTC DTLS-SRTP, HTTPS, WSS). | "End-to-end encrypted." Not true until Phase 9 ships and is tested. |
+| Calls are **end-to-end encrypted**: audio, video and in-call messages (names) are encrypted in your browser with a key that only travels inside the invite link, so neither HowdyFace's server nor LiveKit can see or hear the call. | "Nobody but the people you invited can ever see it." Anyone holding the full link holds the key; and the app's code comes from our server, which you have to trust as with any web app. Connection metadata (when, how long, IPs, how much data) is still visible to the providers. Calls made before 2026-12-08 were encrypted in transit only. |
 | HowdyFace **does not record, transcribe or store** calls, chats or participant lists. | "No data is ever kept anywhere." Providers keep operational metadata (see `DATA_RETENTION.md`). |
 | Links are **unguessable**, and ended rooms cannot be reopened. | "Only the people you invited can join." Anyone with a forwarded link can, until the host rotates it or uses approval. |
 

@@ -28,12 +28,13 @@ test("two participants see each other, then the host ends the room", async ({ br
   expect(host.url()).not.toContain("h=");
   await joinAs(host, "Hana Host");
 
-  // "Invite people" copies the short link: face.../kmtp-wqrs-bhdz
+  // "Invite people" copies the short link with the call's key after the #: face.../kmtp-wqrs-bhdz#k=…
   await host.getByRole("button", { name: "Invite people" }).click();
   await expect(host.getByText("Invite link copied")).toBeVisible();
   const invite = await host.evaluate(() => navigator.clipboard.readText());
   expect(new URL(invite).pathname).toMatch(/^\/[a-z]{4}-[a-z]{4}-[a-z]{4}$/);
-  expect(invite).toBe(`${new URL(host.url()).origin}${new URL(invite).pathname}`);
+  expect(new URL(invite).hash).toMatch(/^#k=[A-Za-z0-9_-]{22}$/);
+  expect(invite).toBe(`${new URL(host.url()).origin}${new URL(invite).pathname}${new URL(invite).hash}`);
 
   await guest.goto(invite);
   await joinAs(guest, "Gus Guest");
@@ -173,6 +174,9 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await expect(host.getByText("New invite link ready")).toBeVisible();
   const fresh = await copyInvite();
   expect(fresh).not.toBe(invite);
+  // The call key changed with it (second slot of the key ring).
+  expect(new URL(fresh).hash).toMatch(/^#k=[A-Za-z0-9_-]{22}\.1$/);
+  expect(new URL(fresh).hash.slice(3, 25)).not.toBe(new URL(invite).hash.slice(3, 25));
 
   const late = await browser.newContext();
   const latePage = await late.newPage();
@@ -187,6 +191,91 @@ test("the host lets a waiting guest in, and resetting the link locks out the old
   await host.getByRole("button", { name: "End for everyone" }).click();
   await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
   await Promise.all([hostCtx.close(), guestCtx.close(), late.close()]);
+});
+
+test("calls are end-to-end encrypted: the key never reaches a server, and without it there is nothing to see", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  const guestCtx = await browser.newContext();
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+
+  // Everything the two browsers send to any server: requests and LiveKit's WebSocket frames.
+  const sent: string[] = [];
+  for (const p of [host, guest]) {
+    p.on("request", (r) => sent.push(r.url(), r.postData() ?? ""));
+    p.on("websocket", (ws) => ws.on("framesent", (f) => sent.push(typeof f.payload === "string" ? f.payload : f.payload.toString("latin1"))));
+  }
+
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await host.getByRole("button", { name: "Invite people" }).click();
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  const key = new URL(invite).hash.slice(3);
+  expect(key).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  await guest.goto(invite);
+  await joinAs(guest, "Gus Guest");
+  // Both decrypt each other's video and names.
+  await expect.poll(() => liveVideos(guest), { timeout: 30_000 }).toBe(2);
+  await expect.poll(() => liveVideos(host), { timeout: 30_000 }).toBe(2);
+  await expect(guest.getByText("Hana Host")).toBeVisible({ timeout: 10_000 });
+
+  await wake(guest);
+  await guest.getByLabel(/connection details/i).click();
+  await expect(guest.getByRole("dialog", { name: "Connection details" }).locator('[data-stat="Encryption"]')).toHaveText("End-to-end");
+  await guest.keyboard.press("Escape");
+
+  // Someone with the code but a different key: the server lets them in (it can't tell), but
+  // they see and hear nothing, and nobody sees them.
+  const evilCtx = await browser.newContext();
+  const evil = await evilCtx.newPage();
+  const wrongKey = (key[0] === "A" ? "B" : "A") + key.slice(1);
+  await evil.goto(`${invite.split("#")[0]}#k=${wrongKey}`);
+  await joinAs(evil, "Eve");
+  await expect(host.getByLabel("3 people")).toBeVisible({ timeout: 15_000 });
+  await evil.waitForTimeout(8000);
+  expect(await liveVideos(evil)).toBe(1); // only their own camera
+  expect(await liveVideos(guest)).toBe(2); // Eve's tile never decodes
+  await expect(evil.getByText("Hana Host")).toHaveCount(0); // names are encrypted too
+  await evilCtx.close();
+
+  // A typed code has no key: told to open the whole link instead of joining to black tiles.
+  const typedCtx = await browser.newContext();
+  const typed = await typedCtx.newPage();
+  await typed.goto("/");
+  await typed.getByRole("button", { name: "Someone sent you a link?" }).click();
+  await typed.getByLabel("Paste the link or code you got").fill(new URL(invite).pathname.slice(1));
+  await typed.keyboard.press("Enter");
+  await typed.getByLabel("Your name").fill("Typed");
+  await typed.getByRole("button", { name: "Join now" }).click();
+  await expect(typed.getByRole("heading", { name: "Open the whole invite link" })).toBeVisible({ timeout: 15_000 });
+  await typedCtx.close();
+
+  // The host resets the link: everyone present moves to the new key and keeps seeing each other.
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "Reset invite link" }).click();
+  await host.getByRole("button", { name: "Reset link" }).click();
+  await expect(host.getByText("New invite link ready. The old one no longer works")).toBeVisible();
+  await expect.poll(() => new URL(guest.url()).hash, { timeout: 10_000 }).toMatch(/^#k=[A-Za-z0-9_-]{22}\.1$/);
+  const newKey = new URL(guest.url()).hash.slice(3, 25);
+  expect(newKey).not.toBe(key);
+  await guest.waitForTimeout(3000);
+  await expect.poll(() => liveVideos(guest), { timeout: 15_000 }).toBe(2);
+  await expect.poll(() => liveVideos(host), { timeout: 15_000 }).toBe(2);
+
+  // Neither key ever left the browsers.
+  const all = sent.join("\n");
+  expect(all).not.toContain(key);
+  expect(all).not.toContain(newKey);
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await Promise.all([hostCtx.close(), guestCtx.close()]);
 });
 
 test("the camera comes back after the phone stopped it in the background", async ({ browser }) => {
