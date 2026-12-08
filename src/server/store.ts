@@ -15,6 +15,12 @@ export interface RoomRecord {
   askToJoin?: boolean;
   /** When the host first joined. A broadcast whose host never arrived is not ended for host absence. */
   hostJoinedAt?: number;
+  /**
+   * End-to-end encrypted: the apps hold a key the server never sees. Only this flag is stored,
+   * so a guest whose link lost its key is told so instead of joining to black tiles.
+   * Absent on rooms made before encryption existed.
+   */
+  e2ee?: boolean;
 }
 
 /** A guest waiting for the host. Lives about 30 s past the guest's last check-in. */

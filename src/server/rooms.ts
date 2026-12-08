@@ -31,6 +31,7 @@ export async function createRoom(mode: RoomMode, s: EphemeralStore = store(), no
     inviteHash: hashSecret(inviteSecret),
     createdAt: now,
     expiresAt: now + ROOM_MAX_LIFETIME_MS,
+    e2ee: true,
   };
   await s.put(record);
   return { roomId, inviteSecret, hostSecret, expiresAt: record.expiresAt };

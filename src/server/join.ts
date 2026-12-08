@@ -27,7 +27,7 @@ export async function finishJoin(req: Request, decision: JoinDecision, displayNa
   else if (room.askToJoin) {
     const { requestId, requestSecret } = await createJoinRequest(room, displayName);
     await notifyHosts(room.roomId).catch((err: Error) => console.error("notify host failed:", err.message));
-    return json({ waiting: true, roomId: room.roomId, mode: room.mode, requestId, requestSecret }, 202);
+    return json({ waiting: true, roomId: room.roomId, mode: room.mode, requestId, requestSecret, e2ee: room.e2ee === true }, 202);
   }
   return admit(room, decision.identity, decision.isHost);
 }
@@ -41,5 +41,5 @@ export async function admit(room: RoomRecord, identity: string, isHost: boolean)
     if (current.length >= MAX_PARTICIPANTS[room.mode]) return json({ error: "room_full" }, 409);
   }
   const token = await mintToken({ roomId: room.roomId, identity, role });
-  return json({ token, url: publicLiveKitUrl() ?? null, role, identity, mode: room.mode, roomId: room.roomId });
+  return json({ token, url: publicLiveKitUrl() ?? null, role, identity, mode: room.mode, roomId: room.roomId, e2ee: room.e2ee === true });
 }

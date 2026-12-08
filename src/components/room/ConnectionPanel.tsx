@@ -12,6 +12,8 @@ interface Props {
   stats: CallStats | null;
   quality: string;
   reconnects: number;
+  /** Media and in-call messages are end-to-end encrypted. */
+  encrypted: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
 }
@@ -28,7 +30,7 @@ const qualityWord: Record<string, string> = { excellent: "Excellent", good: "Goo
  * Tap the status in the corner to see how the connection is doing: the numbers behind
  * "Weak connection", for when someone asks "can you hear me?". Route types only, never addresses.
  */
-export function ConnectionPanel({ children, className, label, stats, quality, reconnects, open, setOpen }: Props) {
+export function ConnectionPanel({ children, className, label, stats, quality, reconnects, encrypted, open, setOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,6 +61,7 @@ export function ConnectionPanel({ children, className, label, stats, quality, re
     ["Receiving", kbps(stats?.downKbps ?? null), video(stats?.recvRes ?? null, stats?.recvFps ?? null)],
     ["Route", route],
     ["Reconnects", String(reconnects)],
+    ["Encryption", encrypted ? "End-to-end" : "In transit"],
   ];
 
   return (

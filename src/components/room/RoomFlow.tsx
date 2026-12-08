@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { DisconnectReason, Room } from "livekit-client";
 import { Button } from "@/components/ui/Button";
 import { usePreviewMedia } from "@/features/media-devices/usePreviewMedia";
-import { inviteUrl, parseFragment } from "@/lib/fragment";
+import { formatKeyParam, type CallKey } from "@/lib/e2ee-key";
+import { inviteFragment, inviteUrl, parseFragment } from "@/lib/fragment";
 import { modeFromCode } from "@/lib/invite-code";
 import type { Role, RoomMode } from "@/lib/validation";
 import { CallView } from "./CallView";
+import { createCallCrypto } from "./e2ee";
 import { PreJoin, type JoinChoice } from "./PreJoin";
 import { roomOptions, testFlag } from "./roomOptions";
 import { StatusScreen } from "./StatusScreen";
@@ -17,6 +19,8 @@ type Stage =
   | { kind: "loading" }
   | { kind: "invalid" }
   | { kind: "insecure" }
+  | { kind: "unsupported" }
+  | { kind: "nokey" }
   | { kind: "prejoin" }
   | { kind: "call"; token: string; serverUrl: string; role: Role; mode: RoomMode; choice: JoinChoice }
   | { kind: "waiting"; requestId: string; requestSecret: string; choice: JoinChoice }
@@ -27,12 +31,14 @@ type Stage =
   | { kind: "ended" }
   | { kind: "failed"; message: string };
 
-type Admitted = { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string };
+type Admitted = { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string; e2ee?: boolean };
 
 interface Secrets {
   invite?: string;
   host?: string;
   mode?: RoomMode;
+  /** The end-to-end key from the link's fragment; replaced when the host resets the link. */
+  key?: CallKey;
 }
 
 const hostKey = (roomId: string) => `howdy:host:${roomId}`;
@@ -49,7 +55,9 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   // One Room for the whole visit: it is warmed up on the join page and reused for every (re)join.
-  const [room] = useState(() => new Room(roomOptions));
+  // With a key in the link, everything this app sends into the call is encrypted with it.
+  const [crypto] = useState(createCallCrypto);
+  const [room] = useState(() => new Room(crypto ? { ...roomOptions, encryption: crypto } : roomOptions));
   useEffect(() => {
     if (testFlag("debug")) (window as unknown as { hfRoom?: Room }).hfRoom = room;
   }, [room]);
@@ -65,26 +73,28 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
   // Runs once per link. It reads the id from the link (never the one learned on joining),
   // so joining doesn't re-run it.
   useEffect(() => {
+    const frag = parseFragment(window.location.hash);
+    // A link with a key needs a browser that can encrypt frames (all current ones can).
+    const ready = () => (!window.isSecureContext ? { kind: "insecure" as const } : frag.key && !crypto ? { kind: "unsupported" as const } : null);
     if (code) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of browser-only state
-      setSecrets({ invite: code, mode: modeFromCode(code) });
-      setStage(window.isSecureContext ? { kind: "prejoin" } : { kind: "insecure" });
+      setSecrets({ invite: code, mode: modeFromCode(code), key: frag.key });
+      setStage(ready() ?? { kind: "prejoin" });
       return;
     }
     if (!knownRoomId) return;
-    const frag = parseFragment(window.location.hash);
     let host = frag.host;
     if (host) sessionStorage.setItem(hostKey(knownRoomId), host);
     else host = sessionStorage.getItem(hostKey(knownRoomId)) ?? undefined;
     if (frag.host && frag.invite) {
-      const clean = `#i=${frag.invite}&m=${frag.mode === "broadcast" ? "b" : "m"}`;
-      history.replaceState(null, "", window.location.pathname + clean);
+      history.replaceState(null, "", window.location.pathname + inviteFragment(frag.invite, frag.mode ?? "meeting", frag.key));
     }
-    setSecrets({ invite: frag.invite, host, mode: frag.mode });
-    if (!window.isSecureContext) setStage({ kind: "insecure" });
+    setSecrets({ invite: frag.invite, host, mode: frag.mode, key: frag.key });
+    const blocked = ready();
+    if (blocked) setStage(blocked);
     else if (!frag.invite && !host) setStage({ kind: "invalid" });
     else setStage({ kind: "prejoin" });
-  }, [knownRoomId, code]);
+  }, [knownRoomId, code, crypto]);
 
   // Warm the connection (DNS, TLS) while the person is still on the join page.
   const serverUrl = livekitUrl ?? (typeof window === "undefined" ? "" : `wss://${window.location.host}`);
@@ -113,11 +123,12 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       if (!res.ok) throw new Error("Couldn't join. Check your name and try again");
       if (res.status === 202) {
         // The waiting room is on: wait for the host's answer.
-        const w = (await res.json()) as { roomId: string; requestId: string; requestSecret: string };
+        const w = (await res.json()) as { roomId: string; requestId: string; requestSecret: string; e2ee?: boolean };
+        if (w.e2ee && !secrets.key) return setStage({ kind: "nokey" });
         setRoomId(w.roomId);
         return setStage({ kind: "waiting", requestId: w.requestId, requestSecret: w.requestSecret, choice });
       }
-      enterCall((await res.json()) as Admitted, choice);
+      await enterCall((await res.json()) as Admitted, choice);
     } catch (e) {
       setJoinError((e as Error).message);
     } finally {
@@ -125,7 +136,13 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
     }
   }
 
-  function enterCall(data: Admitted, choice: JoinChoice) {
+  async function enterCall(data: Admitted, choice: JoinChoice) {
+    // An encrypted call without the key would be silence and black tiles for everyone.
+    if (data.e2ee && !secrets.key) return setStage({ kind: "nokey" });
+    if (crypto && secrets.key) {
+      await crypto.keyProvider.use(secrets.key);
+      await room.setE2EEEnabled(true);
+    }
     setRoomId(data.roomId);
     // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
     const url = data.url ?? `wss://${window.location.host}`;
@@ -149,7 +166,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       if (res?.status === 409) return setStage({ kind: "failed", message: "The call filled up while you were waiting" });
       const data = res?.ok ? ((await res.json()) as Admitted | { state: string }) : null;
       if (stopped) return;
-      if (data && "token" in data) return enterCall(data, choice);
+      if (data && "token" in data) return void enterCall(data, choice);
       if (data?.state === "rejected") return setStage({ kind: "declined" });
       if (data?.state === "expired") return setStage({ kind: "timedout" });
       timer = setTimeout(() => void tick(), 2000); // still waiting, or a network blip
@@ -197,6 +214,20 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       );
     case "invalid":
       return <StatusScreen title="Link not valid" message="This link is incomplete, or the call it belonged to is over" />;
+    case "unsupported":
+      return (
+        <StatusScreen
+          title="This browser can't join encrypted calls"
+          message="Update it, or open the link in a current Chrome, Safari, Firefox or Edge"
+        />
+      );
+    case "nokey":
+      return (
+        <StatusScreen
+          title="Open the whole invite link"
+          message="This call is end-to-end encrypted. Its key is in the full link you were sent, so a typed code isn't enough"
+        />
+      );
     case "prejoin":
       return (
         <PreJoin isHost={!!secrets.host} willPublish={willPublish} media={media} busy={joining} error={joinError} onJoin={join} />
@@ -206,7 +237,19 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
         <CallView
           room={room}
           roomId={roomId}
-          inviteUrl={inviteUrl(window.location.origin, roomId, secrets.invite ?? "", stage.mode)}
+          inviteUrl={inviteUrl(window.location.origin, roomId, secrets.invite ?? "", stage.mode, secrets.key)}
+          crypto={secrets.key ? crypto : null}
+          callKey={secrets.key}
+          onKeyChange={(key) => {
+            setSecrets((s) => ({ ...s, key }));
+            // A reload then still has the key in use.
+            const h = parseFragment(window.location.hash);
+            history.replaceState(
+              null,
+              "",
+              window.location.pathname + (h.invite ? inviteFragment(h.invite, stage.mode, key) : `#k=${formatKeyParam(key)}`),
+            );
+          }}
           token={stage.token}
           serverUrl={stage.serverUrl}
           role={stage.role}
@@ -216,7 +259,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
           onInviteChange={(invite) => {
             setSecrets((s) => ({ ...s, invite }));
             // The host's own tab keeps the room id; only the invite in the fragment changes.
-            history.replaceState(null, "", `${window.location.pathname}#i=${invite}&m=${stage.mode === "broadcast" ? "b" : "m"}`);
+            history.replaceState(null, "", window.location.pathname + inviteFragment(invite, stage.mode, parseFragment(window.location.hash).key));
           }}
           onDisconnected={onDisconnected}
         />

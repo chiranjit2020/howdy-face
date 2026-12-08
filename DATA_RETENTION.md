@@ -26,7 +26,7 @@ Display names otherwise exist only in the browsers of the people in the call. Si
 
 | Provider | What it sees | Retention | Notes |
 |---|---|---|---|
-| **LiveKit Cloud** (media server) | Live audio and video while routing it (transport-encrypted, not E2EE); room IDs; random participant identities (no display names since D10); IPs; connection quality | Session events kept **60 days** [V]. Session list shows 14 days by default, API up to 45 days [V]. Retention of identity fields in session analytics not documented [A]. Agent observability (transcripts, recordings) **disabled** on our project, and in any case 30 days [V]. Analytics stored in the **EU** region we chose [V]. | Media itself is not stored unless recording/egress is used, which HowdyFace never calls [A: confirm in LiveKit DPA]. |
+| **LiveKit Cloud** (media server) | Live audio and video while routing it, **end-to-end encrypted** since Phase 9 (LiveKit relays frames it cannot decrypt; the key is never sent to it); room IDs; random participant identities (no display names since D10); IPs; connection quality | Session events kept **60 days** [V]. Session list shows 14 days by default, API up to 45 days [V]. Retention of identity fields in session analytics not documented [A]. Agent observability (transcripts, recordings) **disabled** on our project, and in any case 30 days [V]. Analytics stored in the **EU** region we chose [V]. | Media itself is not stored unless recording/egress is used, which HowdyFace never calls [A: confirm in LiveKit DPA]. |
 | **Vercel** (website and API) | IPs, request paths (contain the room ID, never secrets), timing | Runtime logs **1 hour (Hobby) to 1 day (Pro)** [V, previous audit]. Edge and firewall metadata retention [A]. | We log no names, secrets or IPs ourselves. |
 | **Upstash** (Redis) | Our keys from §2 | Every write is persisted to disk (block storage) as well as memory [V]; expired keys disappear with their TTL [A: whether old values remain in backups]. Free tier: no replicas [V]. Free databases are **archived after 30 days of inactivity** [V], which also backs up their data. | Hashes and random IDs only, plus 2-minute pending names. |
 | **Cloudflare** (DNS only) | DNS lookups for the domain | Per Cloudflare policy [A] | Not in the traffic path (DNS-only record). |
@@ -43,7 +43,7 @@ Cleanup never depends on a browser behaving well:
 
 ## 5. What we can honestly tell users
 
-> HowdyFace doesn't record or save your calls, and it doesn't keep a list of who joined. Room data is deleted when the call ends, and after 4 hours at the latest. Calls are encrypted in transit and pass through our video provider, LiveKit, which keeps technical connection records (not your display name) for up to 60 days.
+> HowdyFace doesn't record or save your calls, and it doesn't keep a list of who joined. Room data is deleted when the call ends, and after 4 hours at the latest. Calls are end-to-end encrypted: they pass through our video provider, LiveKit, which can't see or hear them, which keeps technical connection records (not your display name) for up to 60 days.
 
 ## 6. Open items
 

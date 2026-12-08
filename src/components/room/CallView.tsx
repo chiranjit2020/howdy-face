@@ -17,6 +17,7 @@ import {
   DisconnectReason,
   LocalAudioTrack,
   LocalVideoTrack,
+  RoomEvent,
   Track,
   type LocalTrack,
   type Participant,
@@ -28,10 +29,12 @@ import { Button } from "@/components/ui/Button";
 import { LinkIcon } from "@/components/ui/icons";
 import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS } from "@/features/media-devices/usePreviewMedia";
 import { callStart, formatDuration } from "@/lib/duration";
+import type { CallKey } from "@/lib/e2ee-key";
 import type { Role, RoomMode } from "@/lib/validation";
 import { ConnectionPanel } from "./ConnectionPanel";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
+import { useCallKey, type CallCrypto } from "./e2ee";
 import { JoinRequests } from "./JoinRequests";
 import { setFacesYou } from "./facing";
 import { NamesProvider } from "./names";
@@ -55,10 +58,15 @@ interface Props {
   hostSecret?: string;
   /** The host reset the invite; the new code replaces the old in the address bar and share link. */
   onInviteChange: (code: string) => void;
+  /** End-to-end encryption for this call (null: a call made before it existed). */
+  crypto: CallCrypto | null;
+  callKey?: CallKey;
+  /** The call switched to a new key (the host reset the link). */
+  onKeyChange: (key: CallKey) => void;
   onDisconnected: (reason?: DisconnectReason) => void;
 }
 
-export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onInviteChange, onDisconnected }: Props) {
+export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onInviteChange, crypto, callKey, onKeyChange, onDisconnected }: Props) {
   return (
     <LiveKitRoom
       room={room}
@@ -73,7 +81,18 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
       className="call-shell relative flex flex-col bg-page"
     >
       <NamesProvider myName={choice.displayName} canSend={role !== "viewer"}>
-        <CallInner roomId={roomId} inviteUrl={inviteUrl} role={role} mode={mode} choice={choice} hostSecret={hostSecret} onInviteChange={onInviteChange} />
+        <CallInner
+          roomId={roomId}
+          inviteUrl={inviteUrl}
+          role={role}
+          mode={mode}
+          choice={choice}
+          hostSecret={hostSecret}
+          onInviteChange={onInviteChange}
+          crypto={crypto}
+          callKey={callKey}
+          onKeyChange={onKeyChange}
+        />
       </NamesProvider>
       <RoomAudioRenderer />
     </LiveKitRoom>
@@ -83,6 +102,25 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
 /** On a test run with the relay flag set: TURN relay only (see `testFlag`). */
 function connectOptions(): RoomConnectOptions | undefined {
   return testFlag("relay") ? { rtcConfig: { iceTransportPolicy: "relay" } } : undefined;
+}
+
+const isHost = (p: Participant) => roleOf(p) === "host";
+
+/** Says so when someone's audio or video can't be decrypted (they joined with an old link). */
+function useDecryptionNotice(onNotice: (m: string) => void) {
+  const room = useRoomContext();
+  useEffect(() => {
+    let last = 0;
+    const onError = () => {
+      if (Date.now() - last < 15_000) return;
+      last = Date.now();
+      onNotice("Someone's video can't be decrypted. They may have an old link");
+    };
+    room.on(RoomEvent.EncryptionError, onError);
+    return () => {
+      room.off(RoomEvent.EncryptionError, onError);
+    };
+  }, [room, onNotice]);
 }
 
 function roleOf(p: Participant): Role | undefined {
@@ -101,6 +139,9 @@ function CallInner({
   choice,
   hostSecret,
   onInviteChange,
+  crypto,
+  callKey,
+  onKeyChange,
 }: {
   roomId: string;
   inviteUrl: string;
@@ -109,6 +150,9 @@ function CallInner({
   choice: JoinChoice;
   hostSecret?: string;
   onInviteChange: (code: string) => void;
+  crypto: CallCrypto | null;
+  callKey?: CallKey;
+  onKeyChange: (key: CallKey) => void;
 }) {
   const connection = useConnectionState();
   const participants = useParticipants();
@@ -124,6 +168,8 @@ function CallInner({
   usePublishPreview(choice, role !== "viewer", setNotice);
   useResumeAfterBackground();
   const host = useHostControls(roomId, role === "host" ? hostSecret : undefined, setNotice);
+  const rotateKey = useCallKey(crypto, callKey, isHost, onKeyChange);
+  useDecryptionNotice(setNotice);
 
   const tracks = useTracks(
     [
@@ -177,8 +223,10 @@ function CallInner({
   async function resetInvite() {
     const code = await host.resetInvite();
     if (!code) return;
+    // A new key too: anyone removed before the reset can't decrypt what follows, even with the old link.
+    const key = await rotateKey().catch(() => null);
     onInviteChange(code);
-    setNotice("New invite link ready. The old one no longer works");
+    setNotice(key === null ? "New invite link ready, but the call key couldn't change" : "New invite link ready. The old one no longer works");
   }
 
   // One dot and a word, no pill: it reads as information, not as a button.
@@ -246,6 +294,7 @@ function CallInner({
           stats={net.stats}
           quality={quality}
           reconnects={net.reconnects}
+          encrypted={!!crypto}
           open={connOpen}
           setOpen={setConnOpen}
         >

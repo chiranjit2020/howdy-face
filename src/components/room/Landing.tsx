@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CamIcon, ClockIcon, LeaveIcon, MicIcon, MoreIcon, NoAccountIcon, NoRecordIcon, Sparks } from "@/components/ui/icons";
-import { pathFromInviteLink } from "@/lib/fragment";
+import { newCallKey } from "@/lib/e2ee-key";
+import { inviteFragment, pathFromInviteLink } from "@/lib/fragment";
 import type { RoomMode } from "@/lib/validation";
 import { Brand } from "./Brand";
 
@@ -30,7 +31,8 @@ export function Landing() {
       if (res.status === 503) throw new Error("HowdyFace is busy right now. Try again in a few minutes");
       if (!res.ok) throw new Error("Couldn't start a call. Try again");
       const data = (await res.json()) as { roomId: string; inviteSecret: string; hostSecret: string };
-      router.push(`/r/${data.roomId}#h=${data.hostSecret}&i=${data.inviteSecret}&m=${mode === "broadcast" ? "b" : "m"}`);
+      // The end-to-end key is made here, in the host's browser, and never sent to a server.
+      router.push(`/r/${data.roomId}#h=${data.hostSecret}${inviteFragment(data.inviteSecret, mode, newCallKey()).replace("#", "&")}`);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -149,7 +151,7 @@ export function Landing() {
                 );
               })}
             </ul>
-            <p className="mt-2 text-xs text-white/70">Calls are encrypted in transit, not end to end</p>
+            <p className="mt-2 text-xs text-white/70">Calls are end-to-end encrypted</p>
           </div>
         </div>
 
