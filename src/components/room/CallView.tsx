@@ -5,7 +5,6 @@ import {
   LiveKitRoom,
   RoomAudioRenderer,
   useAudioPlayback,
-  useConnectionQualityIndicator,
   useConnectionState,
   useLocalParticipant,
   useParticipants,
@@ -22,6 +21,7 @@ import {
   type LocalTrack,
   type Participant,
   type Room,
+  type RoomConnectOptions,
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -29,14 +29,17 @@ import { LinkIcon } from "@/components/ui/icons";
 import { CAMERA_CONSTRAINTS, MIC_CONSTRAINTS } from "@/features/media-devices/usePreviewMedia";
 import { callStart, formatDuration } from "@/lib/duration";
 import type { Role, RoomMode } from "@/lib/validation";
+import { ConnectionPanel } from "./ConnectionPanel";
 import { ControlBar } from "./ControlBar";
 import type { JoinChoice } from "./PreJoin";
 import { JoinRequests } from "./JoinRequests";
 import { setFacesYou } from "./facing";
 import { NamesProvider } from "./names";
+import { testFlag } from "./roomOptions";
 import { PeoplePanel } from "./PeoplePanel";
 import { useHostAbsence } from "./useHostAbsence";
 import { useHostControls } from "./useHostControls";
+import { useNetwork } from "./useNetwork";
 import { VideoStage } from "./VideoStage";
 
 interface Props {
@@ -66,6 +69,7 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
       audio={false}
       video={false}
       onDisconnected={onDisconnected}
+      connectOptions={connectOptions()}
       className="call-shell relative flex flex-col bg-page"
     >
       <NamesProvider myName={choice.displayName} canSend={role !== "viewer"}>
@@ -74,6 +78,11 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
+}
+
+/** On a test run with the relay flag set: TURN relay only (see `testFlag`). */
+function connectOptions(): RoomConnectOptions | undefined {
+  return testFlag("relay") ? { rtcConfig: { iceTransportPolicy: "relay" } } : undefined;
 }
 
 function roleOf(p: Participant): Role | undefined {
@@ -104,12 +113,12 @@ function CallInner({
   const connection = useConnectionState();
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
-  const { quality } = useConnectionQualityIndicator({ participant: localParticipant });
   const { canPlayAudio, startAudio } = useAudioPlayback();
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [swapped, setSwapped] = useState(false);
+  const [connOpen, setConnOpen] = useState(false);
   const idle = useIdle(3000);
   useWakeLock();
   usePublishPreview(choice, role !== "viewer", setNotice);
@@ -128,7 +137,9 @@ function CallInner({
   const connected = connection === ConnectionState.Connected;
   const alone = connected && participants.length <= 1;
   // Controls step aside when nobody touches the screen, so the call is just faces.
-  const controlsHidden = idle && !alone && !menuOpen && !peopleOpen;
+  const controlsHidden = idle && !alone && !menuOpen && !peopleOpen && !connOpen;
+  const net = useNetwork(connected, role !== "viewer", setNotice);
+  const quality = net.quality;
   const hostAway = useHostAbsence(roomId, mode === "broadcast" && role === "viewer" && connected, participants.some((p) => roleOf(p) === "host"));
 
   useEffect(() => {
@@ -227,21 +238,21 @@ function CallInner({
         className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-start justify-between p-4 pl-[3.25rem] ${fade}`}
         style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
       >
-        <span
-          className={`flex h-9 items-center gap-2 pl-1 text-sm font-semibold transition-colors duration-150 ${
+        <ConnectionPanel
+          label={showTime ? `Connected, call time ${duration}. Connection details` : `${signal.label}, connection details`}
+          className={`flex h-9 items-center gap-2 px-1 text-sm font-semibold transition-colors duration-150 ${
             onVideo ? "text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]" : "text-text"
           }`}
+          stats={net.stats}
+          quality={quality}
+          reconnects={net.reconnects}
+          open={connOpen}
+          setOpen={setConnOpen}
         >
           {/* A soft shadow, like the text's, keeps the dot visible on any video without a border. */}
           <span className={`size-2.5 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.45)] transition-colors duration-150 ${signal.dot}`} aria-hidden />
-          {showTime ? (
-            <time className="tabular-nums" aria-label={`Connected, call time ${duration}`}>
-              {duration}
-            </time>
-          ) : (
-            signal.label
-          )}
-        </span>
+          {showTime ? <time className="tabular-nums">{duration}</time> : signal.label}
+        </ConnectionPanel>
         {/* Alone, "You're the first one here" already says it. */}
         {connected && participants.length > 1 && (
           <PeoplePanel

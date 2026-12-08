@@ -47,11 +47,24 @@ test("two participants see each other, then the host ends the room", async ({ br
   // Two people: the other person fills the screen, you sit in a corner window you can swap.
   await expect(host.getByRole("button", { name: "Swap views" })).toBeVisible();
   // The call timer: the same running time on both sides.
-  const timeOf = async (p: Page) => (await p.getByLabel(/^Connected, call time /).getAttribute("aria-label"))?.replace("Connected, call time ", "");
+  const timeOf = async (p: Page) => (await p.getByLabel(/^Connected, call time /).getAttribute("aria-label"))?.replace("Connected, call time ", "").replace(". Connection details", "");
   await expect.poll(() => timeOf(host), { timeout: 10_000 }).toMatch(/^0:0[1-9]$/);
   const [h, g] = await Promise.all([timeOf(host), timeOf(guest)]);
   const secs = (s?: string) => Number(s?.split(":")[1]);
   expect(Math.abs(secs(h) - secs(g))).toBeLessThanOrEqual(1);
+
+  // Tapping the time opens the connection numbers: real media, measured, route type only.
+  await wake(host);
+  await host.getByLabel(/^Connected, call time /).click();
+  const details = host.getByRole("dialog", { name: "Connection details" });
+  await expect(details).toBeVisible();
+  await expect(details.locator('[data-stat="Route"]')).toHaveText(/^(Direct|Relayed)/, { timeout: 10_000 });
+  await expect(details.locator('[data-stat="Sending"]')).toHaveText(/\d+ (kbps|Mbps)\s*\d+×\d+/, { timeout: 10_000 });
+  await expect(details.locator('[data-stat="Receiving"]')).toHaveText(/\d+ (kbps|Mbps)\s*\d+×\d+/, { timeout: 10_000 });
+  await expect(details.locator('[data-stat="Round trip"]')).toHaveText(/\d+ ms/);
+  await expect(details).not.toContainText(/\d+\.\d+\.\d+\.\d+/); // never an IP address
+  await host.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
 
   // Guests get no host controls.
   await wake(guest);
@@ -230,6 +243,130 @@ test("the camera comes back after the phone stopped it in the background", async
   await host.getByRole("button", { name: "End for everyone" }).click();
   await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
   await hostCtx.close();
+});
+
+test("a call still works when everything has to go through the TURN relay", async ({ browser }) => {
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  const guestCtx = await browser.newContext();
+  // The guest is on a network that allows no direct media: relay candidates only.
+  await guestCtx.addInitScript(() => localStorage.setItem("hf:relay", "1"));
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await host.getByRole("button", { name: "Invite people" }).click();
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  await guest.goto(invite);
+  await joinAs(guest, "Gus Guest");
+
+  await expect.poll(() => liveVideos(guest), { timeout: 30_000 }).toBe(2);
+  await expect.poll(() => liveVideos(host), { timeout: 30_000 }).toBe(2);
+  await wake(guest);
+  await guest.getByLabel(/connection details/i).click();
+  const details = guest.getByRole("dialog", { name: "Connection details" });
+  await expect(details.locator('[data-stat="Route"]')).toHaveText(/^Relayed/, { timeout: 15_000 });
+  await expect(details.locator('[data-stat="Receiving"]')).toHaveText(/\d+ (kbps|Mbps)\s*\d+×\d+/, { timeout: 15_000 });
+  // Printed for PERFORMANCE.md: the numbers seen through the relay.
+  console.log("TURN relay:", (await details.innerText()).replace(/\n/g, " | "));
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await Promise.all([hostCtx.close(), guestCtx.close()]);
+});
+
+test("on a slow connection the picture drops to the smallest layer, then comes back", async ({ browser }) => {
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  const guestCtx = await browser.newContext();
+  await guestCtx.addInitScript(() => localStorage.setItem("hf:debug", "1"));
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await host.getByRole("button", { name: "Invite people" }).click();
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  await guest.goto(invite);
+  await joinAs(guest, "Gus Guest");
+  await expect.poll(() => liveVideos(guest), { timeout: 20_000 }).toBe(2);
+
+  // The media server treats the guest's downlink as this many bits per second (0 = real network).
+  const limit = (bps: number) =>
+    guest.evaluate((b) => (window as unknown as { hfRoom: { simulateScenario: (s: string, a: number) => Promise<void> } }).hfRoom.simulateScenario("subscriber-bandwidth", b), bps);
+  await wake(guest);
+  await guest.getByLabel(/connection details/i).click();
+  const details = guest.getByRole("dialog", { name: "Connection details" });
+  const receiving = details.locator('[data-stat="Receiving"]');
+  const pixels = async () => {
+    const m = (await receiving.innerText()).match(/(\d+)×(\d+)/);
+    return m ? Number(m[1]) * Number(m[2]) : 0;
+  };
+  // Video starts on the smallest layer and climbs as the link proves itself.
+  await expect.poll(pixels, { timeout: 30_000 }).toBeGreaterThan(320 * 180);
+  const full = await pixels();
+  console.log("Slow link, normal:", await receiving.innerText());
+
+  // Barely a signal: the server forwards the smallest, slowest layer instead of letting the
+  // picture stall, and the voice keeps going. (Whether video pauses entirely is the server's
+  // call; LiveKit Cloud keeps this layer flowing under its simulation.)
+  await limit(40_000);
+  await expect.poll(pixels, { timeout: 30_000 }).toBe(320 * 180);
+  await guest.waitForTimeout(4000);
+  console.log("Slow link, 40 kbps:", await receiving.innerText());
+
+  // The connection recovers: the picture climbs back by itself.
+  await limit(0);
+  await expect.poll(pixels, { timeout: 30_000 }).toBeGreaterThan(320 * 180);
+  await guest.waitForTimeout(6000);
+  console.log("Slow link, recovered:", await receiving.innerText());
+  await expect.poll(() => liveVideos(guest), { timeout: 10_000 }).toBe(2);
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await Promise.all([hostCtx.close(), guestCtx.close()]);
+});
+
+test("on a network that blocks UDP, the call reconnects over TCP and keeps going", async ({ browser }) => {
+  const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
+  const guestCtx = await browser.newContext();
+  await guestCtx.addInitScript(() => localStorage.setItem("hf:debug", "1"));
+  const host = await hostCtx.newPage();
+  const guest = await guestCtx.newPage();
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await host.getByRole("button", { name: "Invite people" }).click();
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  await guest.goto(invite);
+  await joinAs(guest, "Gus Guest");
+  await expect.poll(() => liveVideos(guest), { timeout: 20_000 }).toBe(2);
+
+  // LiveKit drops the guest's media and has it come back over TCP only, as on a network that
+  // blocks UDP. (Cloud ignores the matching TLS scenario, so TURN over TLS stays a manual check.)
+  await guest.evaluate(() => (window as unknown as { hfRoom: { simulateScenario: (s: string) => Promise<void> } }).hfRoom.simulateScenario("force-tcp"));
+  await wake(guest);
+  await guest.getByLabel(/connection details/i).click();
+  const details = guest.getByRole("dialog", { name: "Connection details" });
+  await expect(details.locator('[data-stat="Route"]')).toHaveText(/\((TCP|TLS)\)$/, { timeout: 30_000 });
+  await expect(details.locator('[data-stat="Reconnects"]')).not.toHaveText("0");
+  await expect(guest.locator('[data-connection="connected"]')).toBeVisible({ timeout: 20_000 });
+  await expect(details.locator('[data-stat="Receiving"]')).toHaveText(/\d+ (kbps|Mbps)\s*\d+×\d+/, { timeout: 20_000 });
+  await guest.waitForTimeout(4000);
+  console.log("UDP blocked:", (await details.innerText()).replace(/\n/g, " | "));
+  await expect.poll(() => liveVideos(guest), { timeout: 10_000 }).toBe(2);
+
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await Promise.all([hostCtx.close(), guestCtx.close()]);
 });
 
 test("a short link unfolds into the HowdyFace card in chat apps", async ({ page, request }) => {

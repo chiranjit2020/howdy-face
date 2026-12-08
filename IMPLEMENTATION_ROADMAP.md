@@ -28,6 +28,10 @@ A working local-network prototype now exists (see `README.md`). It uses the **pl
 
 The phases below still apply. Phases 2–4 shrink to hardening and filling gaps (CI, branch protection, Vercel deployment path) rather than building from scratch.
 
+### 2026-12-08: Phase 8 built
+
+Connection panel (tap the call time), audio-first fallback for your own camera, reconnect count, and browser tests for a TURN-relay-only call, a UDP-blocked network (TCP reconnect) and a simulated slow viewer link. Numbers and what is still unverified (TURN over TLS, real weak mobile signal, phone CPU/battery): `PERFORMANCE.md`.
+
 ### Adjustment to the brief, with reason
 
 **Phase 3 "two browser participants" uses a loopback connection (two peer connections in one page), not a throwaway signaling server.** A temporary P2P signaling service would be discarded in Phase 4 and adds attack surface. A loopback gives the same insight into ICE candidates, DTLS, codecs and `getStats`. Real two-browser testing then happens in Phase 4 through LiveKit. Tell me if you want a real P2P prototype anyway.

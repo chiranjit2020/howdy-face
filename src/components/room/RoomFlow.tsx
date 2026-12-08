@@ -9,7 +9,7 @@ import { modeFromCode } from "@/lib/invite-code";
 import type { Role, RoomMode } from "@/lib/validation";
 import { CallView } from "./CallView";
 import { PreJoin, type JoinChoice } from "./PreJoin";
-import { roomOptions } from "./roomOptions";
+import { roomOptions, testFlag } from "./roomOptions";
 import { StatusScreen } from "./StatusScreen";
 import { TopBar } from "./Brand";
 
@@ -50,6 +50,9 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
   const [joinError, setJoinError] = useState<string | null>(null);
   // One Room for the whole visit: it is warmed up on the join page and reused for every (re)join.
   const [room] = useState(() => new Room(roomOptions));
+  useEffect(() => {
+    if (testFlag("debug")) (window as unknown as { hfRoom?: Room }).hfRoom = room;
+  }, [room]);
 
   const willPublish = !!secrets.host || secrets.mode !== "broadcast";
   // The camera and microphone opened on the join page are handed straight into the call (no second
