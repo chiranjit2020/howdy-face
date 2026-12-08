@@ -104,7 +104,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 
 ## 5. Abuse of the service itself (not a technical attack)
 
-A free, anonymous video service can be used to share illegal content live. Because nothing is recorded, there is nothing to moderate afterwards. HowdyFace is an online intermediary in India, so it needs at minimum: Terms of Use and a Privacy Policy, a published grievance contact, and a way to report a room's link [A: exact obligations under the IT Rules 2021, to be confirmed against Howdy's own legal pages (Howdy ADR-019)]. Tracked as decision D12.
+A free, anonymous video service can be used to share illegal content live. Because nothing is recorded, there is nothing to moderate afterwards. HowdyFace is an online intermediary in India, so it needs at minimum: Terms of Use and a Privacy Policy, a published grievance contact, and a way to report a room's link [A: exact obligations under the IT Rules 2021, to be confirmed against Howdy's own legal pages (Howdy ADR-019)]. Tracked as decision D12; built 2026-12-08 (`/terms`, `/privacy`, `/contact` with a Grievance Officer and a "report a call" route by email). The only in-call remedy is ending a live call, because calls are encrypted and unrecorded.
 
 ## 6. Accepted risks (you decide; listed so nothing is hidden)
 

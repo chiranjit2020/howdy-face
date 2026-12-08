@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CamIcon, CamOffIcon, MicIcon, MicOffIcon } from "@/components/ui/icons";
@@ -148,6 +149,16 @@ export function PreJoin({ isHost, willPublish, media, busy, error, onJoin }: Pro
           >
             Join now
           </Button>
+          <p className="text-center text-xs text-muted">
+            By joining, you agree to the{" "}
+            <Link href="/terms" target="_blank" className="font-semibold text-sky-ink underline-offset-4 hover:underline">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" target="_blank" className="font-semibold text-sky-ink underline-offset-4 hover:underline">
+              Privacy Policy
+            </Link>
+          </p>
           {error && (
             <p role="alert" className="appear text-sm font-medium text-danger">
               {error}
