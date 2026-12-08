@@ -7,6 +7,7 @@ import { CamIcon, ClockIcon, LeaveIcon, MicIcon, MoreIcon, NoAccountIcon, NoReco
 import { newCallKey } from "@/lib/e2ee-key";
 import { inviteFragment, pathFromInviteLink } from "@/lib/fragment";
 import type { RoomMode } from "@/lib/validation";
+import { LegalLinks } from "@/components/legal/LegalPage";
 import { Brand } from "./Brand";
 
 export function Landing() {
@@ -157,6 +158,9 @@ export function Landing() {
 
         <CallPreview />
       </section>
+      <footer className="mx-auto w-full max-w-6xl px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <LegalLinks className="text-white/75 [&_a:hover]:text-white" />
+      </footer>
     </main>
   );
 }
