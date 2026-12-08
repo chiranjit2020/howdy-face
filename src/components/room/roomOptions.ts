@@ -30,3 +30,18 @@ export const roomOptions: RoomOptions = {
     red: true,
   },
 };
+
+/**
+ * Testing aids, off unless set in your own browser's storage (nothing on the server reads them):
+ * - `localStorage["hf:relay"] = "1"` sends all media through LiveKit's TURN relay, as on a
+ *   network that blocks direct UDP.
+ * - `localStorage["hf:debug"] = "1"` puts the call's Room object on `window.hfRoom`, so a
+ *   test can ask LiveKit to simulate a slow connection.
+ */
+export function testFlag(name: "relay" | "debug"): boolean {
+  try {
+    return localStorage.getItem(`hf:${name}`) === "1";
+  } catch {
+    return false; // storage blocked
+  }
+}

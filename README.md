@@ -54,6 +54,7 @@ npm run test:e2e:prod    # the same browser tests against the live site
 - Host: remove participant, **End for all**, with a confirmation step. Ended rooms reject their old links.
 - Rooms close 2 minutes after becoming empty (LiveKit), and in any case after 4 hours.
 - Simulcast (180p/360p/720p), adaptive stream, dynacast, Opus DTX + RED.
+- Weak networks: your camera pauses on a very weak link so your voice gets through, and comes back when the link recovers. Tap the call time for connection details (round trip, loss, rates, route). Measurements in `PERFORMANCE.md`.
 
 ## Prototype limits (by design, tracked in the roadmap)
 
@@ -64,7 +65,6 @@ npm run test:e2e:prod    # the same browser tests against the live site
 | Host approval / waiting room, invite rotation | Not built | Phase 5–6 |
 | Removed participants | Can rejoin with the same invite | Rotation/ban (Phase 5) |
 | Encryption | DTLS-SRTP in transit. **Not end-to-end.** The LiveKit process on the host machine can see the media. | E2EE evaluation (Phase 9) |
-| Network diagnostics panel, audio-only fallback | Not built | Phase 8 |
 | iOS | Screen share unsupported by iOS browsers. Full screen limited. | Phase 7 |
 
 ## Checks
