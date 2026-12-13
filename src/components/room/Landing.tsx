@@ -140,7 +140,7 @@ export function Landing() {
             <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
               {[
                 [NoAccountIcon, "No account"],
-                [NoRecordIcon, "Nothing recorded"],
+                [NoRecordIcon, "We never record"],
                 [ClockIcon, "Gone in 4 hours at most"],
               ].map(([Icon, text]) => {
                 const I = Icon as typeof ClockIcon;

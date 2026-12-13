@@ -150,6 +150,7 @@ export function PreJoin({ isHost, willPublish, media, busy, error, onJoin }: Pro
             Join now
           </Button>
           <p className="text-center text-xs text-muted">
+            {willPublish && <span className="mb-1 block">We never record, but others could record their own screen</span>}
             By joining, you agree to the{" "}
             <Link href="/terms" target="_blank" className="font-semibold text-sky-ink underline-offset-4 hover:underline">
               Terms
