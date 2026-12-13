@@ -278,6 +278,60 @@ test("calls are end-to-end encrypted: the key never reaches a server, and withou
   await Promise.all([hostCtx.close(), guestCtx.close()]);
 });
 
+test("someone whose connection drops as the host ends the call is not left in an empty room", async ({ browser }) => {
+  const host = await (await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] })).newPage();
+  const guest = await (await browser.newContext()).newPage();
+  // Once `deaf`, the guest never hears LiveKit's goodbye: its signalling just breaks, as on a bad
+  // network, and the LiveKit client reconnects. LiveKit would recreate the deleted room for it.
+  let deaf = false;
+  let reconnected = false;
+  await guest.routeWebSocket(/\/rtc/, (ws) => {
+    const server = ws.connectToServer();
+    const first = !deaf;
+    if (!first) reconnected = true;
+    server.onMessage((m) => {
+      if (!first || !deaf) ws.send(m);
+    });
+    server.onClose(() => void ws.close({ code: 1011 }));
+  });
+
+  await host.goto("/");
+  await host.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(host, "Hana Host");
+  await host.getByRole("button", { name: "Invite people" }).click();
+  await guest.goto(await host.evaluate(() => navigator.clipboard.readText()));
+  await joinAs(guest, "Gus Guest");
+  await expect(host.getByLabel("2 people")).toBeVisible({ timeout: 15_000 });
+
+  deaf = true;
+  await wake(host);
+  await host.getByRole("button", { name: "More" }).click();
+  await host.getByRole("menuitem", { name: "End call for everyone" }).click();
+  await host.getByRole("button", { name: "End for everyone" }).click();
+  await expect(host.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 15_000 });
+  await expect(guest.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 45_000 });
+  expect(reconnected).toBe(true); // the race really happened
+  await Promise.all([host.context().close(), guest.context().close()]);
+});
+
+test("at the 4-hour limit the app warns, then leaves when the server says time is up", async ({ page }) => {
+  // Shrink the time left to a few seconds, and let the server's answer be the one it gives once
+  // the room has expired (tests/rooms.test.ts proves it gives that answer).
+  await page.route(/\/api\/rooms\/[^/]+\/join$/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { msLeft: number };
+    expect(body.msLeft).toBeGreaterThan(3.9 * 3600_000);
+    expect(body.msLeft).toBeLessThanOrEqual(4 * 3600_000);
+    await route.fulfill({ response: res, json: { ...body, msLeft: 8000 } });
+  });
+  await page.route(/\/host-check$/, (route) => route.fulfill({ json: { state: "ended" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start a call" }).click();
+  await joinAs(page, "Hana Host");
+  await expect(page.getByText("This call reaches its 4-hour limit in 1 minute")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This call has ended" })).toBeVisible({ timeout: 20_000 });
+});
+
 test("the camera comes back after the phone stopped it in the background", async ({ browser }) => {
   const hostCtx = await browser.newContext({ permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"] });
   // Keep every camera track the page opens, so the test can kill them like a phone does.

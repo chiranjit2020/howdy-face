@@ -76,7 +76,7 @@ Budget check: 500K commands/month ≈ 16K/day ≈ 5,000 room creations or 4,000 
 - **Upstash database `howdy-face`:** separate account from Howdy's production database, Mumbai region, eviction off, free tier.
 - **Vercel:** project `howdy-face`, function region `bom1` (Mumbai) next to Redis; the six server variables exist only in Production and are Sensitive. Preview deployments get **no** keys, so a pull request can never reach the real LiveKit or Redis.
 - **Deploys:** the Vercel GitHub app has access to this repo only among HowdyFace's; merging to `main` deploys production. `.vercelignore` keeps `.env*` and LAN files out of CLI uploads.
-- **GitHub:** branch protection on `main` (PR + passing CI); secret scanning with push protection. Dependabot alerts: off, to be turned on.
+- **GitHub:** branch protection on `main` (PR + passing CI); secret scanning with push protection. Dependabot alerts: on. Automatic security pull requests: off.
 
 ## 7. Release gate
 

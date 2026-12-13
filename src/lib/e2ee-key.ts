@@ -44,3 +44,13 @@ export function parseKeyParam(v: string | null | undefined): CallKey | null {
   if (!/^\d{1,2}$/.test(idx) || Number(idx) >= KEY_RING_SIZE) return null;
   return { key, index: Number(idx) };
 }
+
+/**
+ * Can this browser encrypt call frames the way LiveKit will try to? LiveKit picks the method from
+ * the browser's *claimed* name: encoded streams for Chromium, script transforms for the rest. A
+ * Firefox posing as Chrome (user-agent switchers) has only the other one, and LiveKit would then
+ * send everything unencrypted. So the claimed name and the real ability must agree.
+ */
+export function canEncryptFrames(b: { claimsChromium: boolean; encodedStreams: boolean; scriptTransform: boolean }): boolean {
+  return b.claimsChromium || !b.scriptTransform ? b.encodedStreams : true;
+}

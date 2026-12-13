@@ -3,13 +3,35 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { MemoryStore } = await import("@/server/store");
-const { authorizeCode, authorizeHost, authorizeJoin, createRoom, endRoom, ROOM_MAX_LIFETIME_MS } = await import("@/server/rooms");
+const { authorizeCode, authorizeHost, authorizeJoin, checkHostAbsence, createRoom, endRoom, overdueRooms, ROOM_MAX_LIFETIME_MS } = await import("@/server/rooms");
 const { CODE_RE, modeFromCode } = await import("@/lib/invite-code");
 const { MemoryLimiter } = await import("@/server/rate-limit");
 const { grantFor, roleFor, mintToken, TOKEN_TTL_SECONDS } = await import("@/server/livekit");
 const { newSecret, hashSecret, secretMatches } = await import("@/server/secrets");
 
 describe("room lifecycle", () => {
+  it("is over for people still inside once its 4 hours are up", async () => {
+    let now = Date.now();
+    const s = new MemoryStore(() => now);
+    const r = await createRoom("meeting", s, now);
+    now += ROOM_MAX_LIFETIME_MS - 1000;
+    expect(await checkHostAbsence(r.roomId, true, s, now)).toBe("ok");
+    now += 2000;
+    expect(await checkHostAbsence(r.roomId, true, s, now)).toBe("ended");
+  });
+
+  it("finds rooms that outlived the limit on LiveKit", () => {
+    const now = Date.now();
+    const at = (ms: number) => BigInt(Math.floor((now - ms) / 1000));
+    const live = [
+      { name: "fresh", creationTime: at(60_000) },
+      { name: "almost", creationTime: at(ROOM_MAX_LIFETIME_MS - 60_000) },
+      { name: "over", creationTime: at(ROOM_MAX_LIFETIME_MS + 60_000) },
+      { name: "unknown", creationTime: BigInt(0) },
+    ];
+    expect(overdueRooms(live, now)).toEqual(["over"]);
+  });
+
   it("admits the invite holder as a guest and the host secret as host", async () => {
     const s = new MemoryStore();
     const r = await createRoom("meeting", s);

@@ -7,8 +7,9 @@ import { checkHostAbsence, endRoom } from "@/server/rooms";
 export const runtime = "nodejs";
 
 /**
- * A broadcast viewer's app reports that the host has gone. The caller's word decides
- * nothing: the server asks LiveKit who is in the room and keeps its own clock (D7).
+ * Is this call still on? Asked by a broadcast viewer's app when the host has gone, and by any
+ * app after a reconnect. The caller's word decides nothing: the server asks LiveKit who is in
+ * the room and keeps its own clock (D7).
  */
 export function POST(req: Request, ctx: { params: Promise<{ roomId: string }> }) {
   return guarded("host check", async () => {
@@ -19,8 +20,9 @@ export function POST(req: Request, ctx: { params: Promise<{ roomId: string }> })
     const people = await roomService().listParticipants(roomId).catch(() => null);
     if (!people) return unavailable();
     const verdict = await checkHostAbsence(roomId, people.some((p) => p.identity.startsWith("host_")));
-    if (verdict === "end") {
-      await endRoom(roomId);
+    if (verdict === "end") await endRoom(roomId);
+    // "ended": LiveKit still has a room we closed, recreated by someone reconnecting to it.
+    if (verdict === "end" || verdict === "ended") {
       await roomService().deleteRoom(roomId).catch((err: Error) => console.error("LiveKit deleteRoom failed:", err.message));
     }
     return json({ state: verdict === "end" ? "ended" : verdict });

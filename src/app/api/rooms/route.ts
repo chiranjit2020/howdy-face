@@ -2,7 +2,7 @@ import { createRoomBody } from "@/lib/validation";
 import { badRequest, busy, guarded, json, readJson, tooMany } from "@/server/http";
 import { roomService } from "@/server/livekit";
 import { clientKey, limits } from "@/server/rate-limit";
-import { createRoom, MAX_LIVE_ROOMS, MAX_PARTICIPANTS, ROOM_MAX_LIFETIME_MS } from "@/server/rooms";
+import { createRoom, endRoom, MAX_LIVE_ROOMS, MAX_PARTICIPANTS, overdueRooms, ROOM_MAX_LIFETIME_MS } from "@/server/rooms";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,15 @@ export function POST(req: Request) {
     const body = await readJson(req, createRoomBody);
     if (!body) return badRequest();
     if (!(await l.createRoomGlobal.take("all"))) return busy();
-    if ((await roomService().listRooms()).length >= MAX_LIVE_ROOMS) return busy();
+    const live = await roomService().listRooms();
+    const overdue = overdueRooms(live);
+    await Promise.all(
+      overdue.map(async (name) => {
+        await endRoom(name);
+        await roomService().deleteRoom(name);
+      }),
+    ).catch((err: Error) => console.error("closing overdue rooms failed:", err.message));
+    if (live.length - overdue.length >= MAX_LIVE_ROOMS) return busy();
 
     const room = await createRoom(body.mode);
     await roomService().createRoom({

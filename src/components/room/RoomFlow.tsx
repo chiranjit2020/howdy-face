@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DisconnectReason, Room } from "livekit-client";
+import { DisconnectReason, Room, RoomEvent } from "livekit-client";
 import { Button } from "@/components/ui/Button";
 import { usePreviewMedia } from "@/features/media-devices/usePreviewMedia";
 import { formatKeyParam, type CallKey } from "@/lib/e2ee-key";
@@ -9,7 +9,7 @@ import { inviteFragment, inviteUrl, parseFragment } from "@/lib/fragment";
 import { modeFromCode } from "@/lib/invite-code";
 import type { Role, RoomMode } from "@/lib/validation";
 import { CallView } from "./CallView";
-import { createCallCrypto } from "./e2ee";
+import { createCallCrypto, guardEncryption } from "./e2ee";
 import { PreJoin, type JoinChoice } from "./PreJoin";
 import { roomOptions, testFlag } from "./roomOptions";
 import { StatusScreen } from "./StatusScreen";
@@ -22,7 +22,7 @@ type Stage =
   | { kind: "unsupported" }
   | { kind: "nokey" }
   | { kind: "prejoin" }
-  | { kind: "call"; token: string; serverUrl: string; role: Role; mode: RoomMode; choice: JoinChoice }
+  | { kind: "call"; token: string; serverUrl: string; role: Role; mode: RoomMode; choice: JoinChoice; endsAt: number }
   | { kind: "waiting"; requestId: string; requestSecret: string; choice: JoinChoice }
   | { kind: "declined" }
   | { kind: "timedout" }
@@ -31,7 +31,7 @@ type Stage =
   | { kind: "ended" }
   | { kind: "failed"; message: string };
 
-type Admitted = { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string; e2ee?: boolean };
+type Admitted = { token: string; url: string | null; role: Role; mode: RoomMode; roomId: string; e2ee?: boolean; msLeft: number };
 
 interface Secrets {
   invite?: string;
@@ -61,6 +61,42 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
   useEffect(() => {
     if (testFlag("debug")) (window as unknown as { hfRoom?: Room }).hfRoom = room;
   }, [room]);
+  // Never send anything unencrypted into an encrypted call: leave instead, and say why.
+  useEffect(() => guardEncryption(room, () => setStage({ kind: "unsupported" })), [room]);
+
+  const endsAt = stage.kind === "call" ? stage.endsAt : null;
+  // If the host ends the call while this app's connection is down, LiveKit lets it reconnect into
+  // a new, empty room with the same name. So after every reconnect, ask whether the call is over.
+  // Ask too when its time is up (4 hours): the server has forgotten the room and then closes it.
+  useEffect(() => {
+    if (endsAt === null || !roomId) return;
+    let stopped = false;
+    const check = async () => {
+      for (let i = 0; i < 4 && !stopped; i++) {
+        const res = await fetch(`/api/rooms/${roomId}/host-check`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        }).catch(() => null);
+        if (stopped) return;
+        if (res?.ok) {
+          if (((await res.json()) as { state: string }).state !== "ended" || stopped) return;
+          sessionStorage.removeItem(hostKey(roomId));
+          setStage({ kind: "ended" });
+          return void room.disconnect();
+        }
+        await new Promise((r) => setTimeout(r, 3000)); // the network may still be settling
+      }
+    };
+    const onReconnected = () => void check();
+    room.on(RoomEvent.Reconnected, onReconnected);
+    const timeUp = setTimeout(() => void check(), Math.max(0, endsAt - Date.now()) + 2000);
+    return () => {
+      stopped = true;
+      clearTimeout(timeUp);
+      room.off(RoomEvent.Reconnected, onReconnected);
+    };
+  }, [endsAt, roomId, room]);
 
   const willPublish = !!secrets.host || secrets.mode !== "broadcast";
   // The camera and microphone opened on the join page are handed straight into the call (no second
@@ -146,7 +182,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
     setRoomId(data.roomId);
     // On the LAN the server proxies signaling on this origin; online it is LiveKit Cloud.
     const url = data.url ?? `wss://${window.location.host}`;
-    setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice });
+    setStage({ kind: "call", token: data.token, serverUrl: url, role: data.role, mode: data.mode, choice, endsAt: Date.now() + data.msLeft });
   }
 
   // Waiting for the host: check in every 2 s until let in, declined, or timed out.
@@ -194,8 +230,10 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       sessionStorage.removeItem(hostKey(roomId));
       setStage({ kind: "ended" });
     } else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setStage({ kind: "removed" });
-    else if (reason === DisconnectReason.CLIENT_INITIATED) setStage({ kind: "left" });
-    else setStage({ kind: "failed", message: "The connection to the call was lost" });
+    else if (reason === DisconnectReason.CLIENT_INITIATED) {
+      // Leaving by pressing the button; not when the app itself left and already says why.
+      setStage((s) => (s.kind === "call" ? { kind: "left" } : s));
+    } else setStage({ kind: "failed", message: "The connection to the call was lost" });
   }
 
   switch (stage.kind) {
@@ -218,7 +256,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
       return (
         <StatusScreen
           title="This browser can't join encrypted calls"
-          message="Update it, or open the link in a current Chrome, Safari, Firefox or Edge"
+          message="Update it, or open the link in a current Chrome, Safari, Firefox or Edge. If an extension makes your browser pose as another one, turn it off"
         />
       );
     case "nokey":
@@ -255,6 +293,7 @@ export function RoomFlow({ roomId: knownRoomId, code, livekitUrl }: { roomId?: s
           role={stage.role}
           mode={stage.mode}
           choice={stage.choice}
+          endsAt={stage.endsAt}
           hostSecret={stage.role === "host" ? secrets.host : undefined}
           onInviteChange={(invite) => {
             setSecrets((s) => ({ ...s, invite }));

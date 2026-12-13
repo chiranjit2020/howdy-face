@@ -41,5 +41,5 @@ export async function admit(room: RoomRecord, identity: string, isHost: boolean)
     if (current.length >= MAX_PARTICIPANTS[room.mode]) return json({ error: "room_full" }, 409);
   }
   const token = await mintToken({ roomId: room.roomId, identity, role });
-  return json({ token, url: publicLiveKitUrl() ?? null, role, identity, mode: room.mode, roomId: room.roomId, e2ee: room.e2ee === true });
+  return json({ token, url: publicLiveKitUrl() ?? null, role, identity, mode: room.mode, roomId: room.roomId, e2ee: room.e2ee === true, msLeft: Math.max(0, room.expiresAt - Date.now()) });
 }

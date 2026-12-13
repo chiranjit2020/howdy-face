@@ -64,9 +64,11 @@ interface Props {
   /** The call switched to a new key (the host reset the link). */
   onKeyChange: (key: CallKey) => void;
   onDisconnected: (reason?: DisconnectReason) => void;
+  /** When the call reaches its 4-hour limit, on this device's clock. */
+  endsAt: number;
 }
 
-export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onInviteChange, crypto, callKey, onKeyChange, onDisconnected }: Props) {
+export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode, choice, hostSecret, onInviteChange, crypto, callKey, onKeyChange, onDisconnected, endsAt }: Props) {
   return (
     <LiveKitRoom
       room={room}
@@ -92,6 +94,7 @@ export function CallView({ room, roomId, inviteUrl, token, serverUrl, role, mode
           crypto={crypto}
           callKey={callKey}
           onKeyChange={onKeyChange}
+          endsAt={endsAt}
         />
       </NamesProvider>
       <RoomAudioRenderer />
@@ -123,6 +126,21 @@ function useDecryptionNotice(onNotice: (m: string) => void) {
   }, [room, onNotice]);
 }
 
+/** A heads-up 5 minutes before the call reaches its time limit. */
+function useEndingNotice(endsAt: number, onNotice: (m: string) => void) {
+  useEffect(() => {
+    const left = endsAt - Date.now();
+    const t = setTimeout(
+      () => {
+        const min = Math.max(1, Math.round((endsAt - Date.now()) / 60_000));
+        onNotice(`This call reaches its 4-hour limit in ${min} ${min === 1 ? "minute" : "minutes"}`);
+      },
+      Math.max(0, left - 5 * 60_000),
+    );
+    return () => clearTimeout(t);
+  }, [endsAt, onNotice]);
+}
+
 function roleOf(p: Participant): Role | undefined {
   try {
     return (JSON.parse(p.metadata ?? "{}") as { role?: Role }).role;
@@ -142,6 +160,7 @@ function CallInner({
   crypto,
   callKey,
   onKeyChange,
+  endsAt,
 }: {
   roomId: string;
   inviteUrl: string;
@@ -153,6 +172,7 @@ function CallInner({
   crypto: CallCrypto | null;
   callKey?: CallKey;
   onKeyChange: (key: CallKey) => void;
+  endsAt: number;
 }) {
   const connection = useConnectionState();
   const participants = useParticipants();
@@ -170,6 +190,7 @@ function CallInner({
   const host = useHostControls(roomId, role === "host" ? hostSecret : undefined, setNotice);
   const rotateKey = useCallKey(crypto, callKey, isHost, onKeyChange);
   useDecryptionNotice(setNotice);
+  useEndingNotice(endsAt, setNotice);
 
   const tracks = useTracks(
     [
