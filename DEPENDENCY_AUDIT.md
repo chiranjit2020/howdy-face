@@ -45,7 +45,7 @@ LiveKit repos: all Apache-2.0, none archived, all pushed to within the last 3 da
 
 ## 4. Licensing summary
 
-Everything proposed is **MIT or Apache-2.0**: permissive, commercial use allowed. Apache-2.0 requires keeping NOTICE and license texts when redistributing, which a web bundle's third-party license file covers. That is set up in Phase 10. No copyleft (GPL/AGPL) components. **Note:** if Redis is self-hosted later, Redis 8 has a tri-license including AGPLv3 [A]. Valkey (BSD-3) is the permissive alternative.
+Everything proposed is **MIT or Apache-2.0**: permissive, commercial use allowed. Apache-2.0 requires keeping NOTICE and license texts when redistributing, which a web bundle's third-party license file covers. Served at `/licenses.txt`, made by `npm run licenses`; a unit test fails when it is out of date. No copyleft (GPL/AGPL) components. **Note:** if Redis is self-hosted later, Redis 8 has a tri-license including AGPLv3 [A]. Valkey (BSD-3) is the permissive alternative.
 
 ## 5. Ongoing controls (from Phase 2)
 

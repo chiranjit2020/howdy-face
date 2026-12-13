@@ -38,8 +38,9 @@ Cleanup never depends on a browser behaving well:
 
 1. **Host ends the room** → LiveKit room deleted, everyone disconnected, Redis room key deleted, ended marker written.
 2. **Everyone leaves** → LiveKit closes the room **2 min** after the last person leaves (or after 10 min if nobody ever joined) and sends `room_finished` → our webhook deletes the Redis keys.
-3. **Webhook lost, server crashed, anything else** → Redis TTLs delete everything within **4 h** at most, and LiveKit's empty timeout still closes the room.
-4. Tokens are only valid for joining for 2 minutes, so nobody can join after the room is gone.
+3. **The call reaches 4 h** → the Redis record expires; people's apps ask the server, which deletes the LiveKit room. Creating any new call also closes rooms past the limit.
+4. **Webhook lost, server crashed, anything else** → Redis TTLs delete everything within **4 h** at most, and LiveKit's empty timeout still closes the room.
+5. Join tokens last 2 minutes. If someone reconnects into a room that has ended, LiveKit recreates it and our server deletes it again.
 
 ## 5. What we can honestly tell users
 

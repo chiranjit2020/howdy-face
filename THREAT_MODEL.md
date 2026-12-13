@@ -100,7 +100,7 @@ Status per control: **Built** (in the code today), **Step 2** (built when going 
 | E1 | Removed participant rejoins with the same link | **Gap today**: the invite is reusable. Fix: host can rotate the invite (old link dies) and turn on host approval. | Phase 5 |
 | E2 | Removed participant rejoins with their still-valid token | LiveKit cannot revoke a token, and a token is used directly against LiveKit, so a server-side "removed" list would not help. Join tokens now last **2 minutes** [V test]; connected clients keep working because LiveKit refreshes their token [A: to be observed in a call longer than 2 min, Step 3]. Residual: a removed person may reconnect with a refreshed token for a short time [A, measured in Phase 5]. | Built (residual open) |
 | E3 | Client calling LiveKit admin APIs directly | No client gets `roomAdmin` [V]. Host actions go through our routes, which check the host secret. | Built |
-| E4 | Old link working after the room ended | Room record deleted, tombstone kept 24 h, LiveKit room deleted [V]. Tokens for that room cannot reach a deleted room. | Built |
+| E4 | Old link working after the room ended | Room record deleted, tombstone kept 24 h, LiveKit room deleted [V]. LiveKit **does** recreate a deleted room for a token that hasn't expired [V, seen 2026-12-13], so the webhook deletes an ended room that starts again, and apps check after every reconnect. | Built |
 
 ## 5. Abuse of the service itself (not a technical attack)
 

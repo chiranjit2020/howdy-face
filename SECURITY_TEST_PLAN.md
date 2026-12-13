@@ -51,9 +51,19 @@ everyone switches; anyone removed earlier is left with a dead key. The server st
 
 ## Not yet verified
 
-- Encrypted calls between **Safari on iPhone** and Chrome on Android (the browser tests use
-  Chromium only). The app shows "This browser can't join encrypted calls" where frame
+- Encrypted calls with **Safari on iPhone** (Playwright's Safari engine has no WebRTC on Windows,
+  so only the pages around a call are tested with it). The app shows "This browser can't join encrypted calls" where frame
   encryption is missing.
 - Key rotation with many people on slow phones (a brief picture glitch while keys switch is
   expected).
-- Firefox.
+
+## Phase 10 additions (2026-12-13)
+
+| What | Found | Fix | Proof |
+|---|---|---|---|
+| Firefox ↔ Chrome, Firefox ↔ Firefox | Works: picture and sound decode in every direction, also after a key change | — | `browsers.spec.ts` |
+| **Encryption failed open** | LiveKit picks its method from the browser's *claimed* name. A Firefox posing as Chrome got no encryption, and LiveKit still reported "encrypted" | Such a browser is refused before joining. In the call, every outgoing track is checked before anything is negotiated; if encryption is missing, the app leaves | `browsers.spec.ts` "a Firefox posing as Chrome is refused…" (also checks that no media packet was sent); `e2ee.test.ts` |
+| **An ended room could come back** | Someone whose connection dropped just as the host ended the call reconnected, and LiveKit recreated the room for them alone | The app asks our server after every reconnect; the webhook deletes an ended room that starts again | `call.spec.ts` "someone whose connection drops…"; `webhook.test.ts` |
+| **The 4-hour limit didn't end running calls** | Our record expired, but people inside stayed connected | Apps ask for the end when time is up; creating a call also closes overdue rooms | `call.spec.ts` "at the 4-hour limit…"; `rooms.test.ts`. A real 4-hour call has not been run. |
+
+The webhook part runs only on the live site, where LiveKit can reach it: locally it is proven with signed events in unit tests.

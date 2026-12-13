@@ -187,6 +187,14 @@ export async function checkHostAbsence(
   return now - since >= HOST_GRACE_MS ? "end" : "waiting";
 }
 
+/**
+ * Rooms on LiveKit that have outlived ROOM_MAX_LIFETIME_MS. People's apps ask for the end when
+ * time is up (RoomFlow.tsx); this catches a room where none did. `creationTime` is in seconds.
+ */
+export function overdueRooms(live: { name: string; creationTime: bigint }[], now = Date.now()): string[] {
+  return live.filter((r) => Number(r.creationTime) > 0 && now - Number(r.creationTime) * 1000 > ROOM_MAX_LIFETIME_MS).map((r) => r.name);
+}
+
 export async function endRoom(roomId: string, s: EphemeralStore = store()) {
   await s.end(roomId);
 }

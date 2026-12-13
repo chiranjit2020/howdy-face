@@ -36,6 +36,10 @@ Connection panel (tap the call time), audio-first fallback for your own camera, 
 
 End-to-end encryption (key in the invite fragment, key rotation on link reset, "open the whole link" for keyless codes), HTTP-level authorisation and room-isolation tests, CSRF check, cleanup check against LiveKit, secret checks on the browser bundle and the git history, dependency audit. Results: `SECURITY_TEST_PLAN.md`.
 
+### 2026-12-13: Phase 10, what can be done without an iPhone
+
+Cross-browser call tests (Firefox with Chrome), a full 12-person meeting, a broadcast with 45 simulated viewers, operator tool (`npm run ops`), `RUNBOOK.md`, `RELEASE_CHECKLIST.md`, open-source notices (`/licenses.txt`). Testing found and fixed three problems: encryption that could fail silently, an ended room that could come back, and a 4-hour limit that didn't end running calls (`SECURITY_TEST_PLAN.md`). Still open before a public launch: `RELEASE_CHECKLIST.md` §5.
+
 ### Adjustment to the brief, with reason
 
 **Phase 3 "two browser participants" uses a loopback connection (two peer connections in one page), not a throwaway signaling server.** A temporary P2P signaling service would be discarded in Phase 4 and adds attack surface. A loopback gives the same insight into ICE candidates, DTLS, codecs and `getStats`. Real two-browser testing then happens in Phase 4 through LiveKit. Tell me if you want a real P2P prototype anyway.

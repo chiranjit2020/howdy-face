@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatKeyParam, KEY_RING_SIZE, newCallKey, nextCallKey, parseKeyParam } from "@/lib/e2ee-key";
+import { canEncryptFrames, formatKeyParam, KEY_RING_SIZE, newCallKey, nextCallKey, parseKeyParam } from "@/lib/e2ee-key";
 import { inviteUrl, parseFragment, pathFromInviteLink } from "@/lib/fragment";
 
 const origin = "https://face.test";
@@ -21,6 +21,16 @@ describe("end-to-end call keys", () => {
     expect(next.key).not.toBe(k.key);
     expect(formatKeyParam(next)).toBe(`${next.key}.1`);
     expect(parseKeyParam(formatKeyParam(next))).toEqual(next);
+  });
+
+  it("are only used where the browser can really encrypt the way LiveKit will try to", () => {
+    const can = (claimsChromium: boolean, encodedStreams: boolean, scriptTransform: boolean) =>
+      canEncryptFrames({ claimsChromium, encodedStreams, scriptTransform });
+    expect(can(true, true, true)).toBe(true); // Chrome, Edge
+    expect(can(true, true, false)).toBe(true); // older Chrome
+    expect(can(false, false, true)).toBe(true); // Firefox, Safari
+    expect(can(true, false, true)).toBe(false); // Firefox posing as Chrome: LiveKit would send in the clear
+    expect(can(false, false, false)).toBe(false); // neither way exists
   });
 
   it("wrap around the 16-slot key ring", () => {

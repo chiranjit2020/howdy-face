@@ -1,9 +1,17 @@
 "use client";
 
 import { useRoomContext } from "@livekit/components-react";
-import { BaseKeyProvider, createKeyMaterialFromString, isE2EESupported, RoomEvent, type RemoteParticipant } from "livekit-client";
+import {
+  BaseKeyProvider,
+  createKeyMaterialFromString,
+  getBrowser,
+  ParticipantEvent,
+  RoomEvent,
+  type RemoteParticipant,
+  type Room,
+} from "livekit-client";
 import { useCallback, useEffect, useRef } from "react";
-import { nextCallKey, parseKeyParam, formatKeyParam, type CallKey } from "@/lib/e2ee-key";
+import { canEncryptFrames, nextCallKey, parseKeyParam, formatKeyParam, type CallKey } from "@/lib/e2ee-key";
 
 /**
  * One shared key for the whole call, held in a ring of 16 slots so the host can switch to a new
@@ -26,13 +34,45 @@ export interface CallCrypto {
   worker: Worker;
 }
 
+/** Whether the way LiveKit will encrypt in this browser really exists here. */
+function browserCanEncrypt(): boolean {
+  const b = getBrowser();
+  return canEncryptFrames({
+    claimsChromium: b?.name === "Chrome" && b.os !== "iOS",
+    encodedStreams: typeof RTCRtpSender !== "undefined" && "createEncodedStreams" in RTCRtpSender.prototype,
+    scriptTransform: typeof RTCRtpScriptTransform !== "undefined",
+  });
+}
+
+/** LiveKit puts this mark on a sender once its encryption is attached (E2EE_FLAG in livekit-client). */
+const ENCRYPTED_MARK = "lk_e2ee";
+
+/**
+ * Fail closed: LiveKit carries on, unencrypted and still reporting "encrypted", when it cannot
+ * attach encryption to a track. This checks every outgoing track the moment its sender exists,
+ * before anything is negotiated, so no unencrypted frame leaves the device. LiveKit attaches its
+ * encryption in the same event, from a listener added when the Room was made, so it runs first.
+ */
+export function guardEncryption(room: Room, onUnsafe: () => void): () => void {
+  const check = (sender: RTCRtpSender) => {
+    if (!room.isE2EEEnabled || ENCRYPTED_MARK in sender) return;
+    void sender.replaceTrack(null).catch(() => {});
+    onUnsafe();
+    void room.disconnect();
+  };
+  room.localParticipant.on(ParticipantEvent.LocalSenderCreated, check);
+  return () => {
+    room.localParticipant.off(ParticipantEvent.LocalSenderCreated, check);
+  };
+}
+
 /**
  * The encryption setup, made with the Room (LiveKit needs it from the start); null where the
  * browser can't encrypt frames. Nothing is encrypted until `setE2EEEnabled(true)` at join,
  * which happens when the link has a key.
  */
 export function createCallCrypto(): CallCrypto | null {
-  if (typeof window === "undefined" || !isE2EESupported()) return null;
+  if (typeof window === "undefined" || !browserCanEncrypt()) return null;
   return {
     keyProvider: new CallKeyProvider(),
     worker: new Worker(new URL("livekit-client/e2ee-worker", import.meta.url)),

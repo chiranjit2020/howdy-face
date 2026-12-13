@@ -60,6 +60,26 @@ on a really congested link.
 | UDP blocked | LiveKit's `force-tcp` scenario: media drops and comes back over TCP | Works. One reconnect, route "Direct (TCP)", 28–45 ms round trip, back to 1280×720 within ~15 s. |
 | TURN over TLS on port 443 | LiveKit's `force-tls` scenario | **Not verified.** LiveKit Cloud reconnected over UDP instead. Needs a real network that allows only port 443 (some offices, hotels). |
 
+### Load (Phase 10, 2026-12-13)
+
+| Test | Result |
+|---|---|
+| **Full meeting:** 12 real browsers, encrypted, on the LAN build (small test picture, 160×120 at 10 fps) | All 132 pairs see and hear each other at 10 fps, 0% loss. Joining takes 0.5 s (median), 1.8 s at worst. The 13th person is told "This call is full". |
+| **Broadcast:** 45 simulated viewers and 2 real ones, through LiveKit Cloud | 0% loss for the simulated viewers; the real ones kept 1280×720 at ~20 fps while the crowd joined |
+| **Meeting through LiveKit Cloud, everyone behind this one home connection** | Perfect up to 8 people; from 10, half the packets are lost |
+
+The last row is about sharing one connection, not about HowdyFace: LiveKit's own load tool loses packets in the same way without our app, and two 8-person rooms that are each perfect alone both fail when run together. Where exactly the limit sits (router, provider, or LiveKit per address) isn't known. It does mean **many people on one Wi-Fi may have trouble**, and that a 9 to 12 person call from separate connections still needs a real test.
+
+Not tested: more than 47 viewers (the free plan allows 100 connections in total, shared with live calls) and twelve full-size cameras.
+
+```bash
+npm run build
+HF_LOAD=1 npx playwright test load.spec.ts            # full meeting, LAN build
+HF_LOAD=1 HF_LK=/path/to/lk node --env-file=.env.test.local node_modules/@playwright/test/cli.js test load.spec.ts   # broadcast
+```
+
+`lk` is LiveKit's command line tool (github.com/livekit/livekit-cli, 3.0.1 used here). The broadcast uses about 80 LiveKit minutes.
+
 ### Resource use (two-person call, the host's page)
 
 | | Value |

@@ -20,6 +20,11 @@ export function LegalPage({ title, intro, children, current }: { title: string; 
           <div className="mt-2 flex flex-col">{children}</div>
         </article>
         <LegalLinks current={current} className="mt-6 justify-center text-text-2" />
+        <p className="mt-3 text-center text-xs text-muted">
+          <a href="/licenses.txt" className="underline-offset-4 hover:underline">
+            Open-source licences
+          </a>
+        </p>
       </main>
     </div>
   );
