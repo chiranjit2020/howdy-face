@@ -273,7 +273,7 @@ function CallInner({
       {/* The HowdyFace bubble in the corner: stays when the controls fade. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static icon; no resizing needed */}
       <img
-        src="/icons/icon-192.png"
+        src="/brand/howdyface-mark-192.png"
         alt="HowdyFace"
         width={28}
         height={28}
