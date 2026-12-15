@@ -4,10 +4,9 @@ import { useLocalParticipant, useRoomContext } from "@livekit/components-react";
 import { Track, type LocalVideoTrack } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CamIcon, CamOffIcon, CheckIcon, FlipIcon, SparkleIcon, DoorIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, RefreshIcon, ScreenIcon } from "@/components/ui/icons";
+import { CamIcon, CamOffIcon, CheckIcon, FlipIcon, DoorIcon, ExpandIcon, LeaveIcon, LinkIcon, MicIcon, MicOffIcon, MoreIcon, PowerIcon, RefreshIcon, ScreenIcon } from "@/components/ui/icons";
 import type { Role } from "@/lib/validation";
 import { setFacesYou } from "./facing";
-import { createTouchUp, touchUpSupported } from "./touch-up";
 
 interface Props {
   roomId: string;
@@ -27,15 +26,13 @@ type Kind = "mic" | "cam" | "screen";
 
 export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJoin, onToggleAskToJoin, onResetInvite, menuOpen, setMenuOpen }: Props) {
   const room = useRoomContext();
-  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled, cameraTrack } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   // Optimistic state: a toggle flips the instant it is pressed and only flips back if the device refuses.
   const [pending, setPending] = useState<Partial<Record<Kind, boolean>>>({});
   // A menu action that needs a second tap: ending the call, or resetting the link.
   const [confirm, setConfirm] = useState<null | "end" | "reset">(null);
   const [ending, setEnding] = useState(false);
-  const [caps, setCaps] = useState({ screen: false, fullscreen: false, touchUp: false });
-  // Touch up (background blur and a light grade): off at the start of every call.
-  const [touchUp, setTouchUp] = useState(false);
+  const [caps, setCaps] = useState({ screen: false, fullscreen: false });
   const [cameras, setCameras] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const publishes = role !== "viewer";
@@ -50,22 +47,8 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
     setCaps({
       screen: typeof navigator.mediaDevices?.getDisplayMedia === "function",
       fullscreen: !!document.fullscreenEnabled,
-      touchUp: touchUpSupported(),
     });
   }, []);
-
-  // Keep the camera's processor in step with the switch, also when the camera is turned off and on.
-  const camTrack = cameraTrack?.track as LocalVideoTrack | undefined;
-  useEffect(() => {
-    if (!camTrack) return;
-    const applied = camTrack.getProcessor()?.name === "touch-up";
-    if (touchUp === applied) return;
-    const change = touchUp ? createTouchUp().then((p) => camTrack.setProcessor(p)) : camTrack.stopProcessor();
-    change.catch(() => {
-      setTouchUp(false);
-      onNotice("Touch up isn't available on this device");
-    });
-  }, [touchUp, camTrack, onNotice]);
 
   // How many cameras there are, looked up when the menu opens (names need the permission given at join).
   useEffect(() => {
@@ -211,9 +194,6 @@ export function ControlBar({ roomId, role, hostSecret, onNotice, onShare, askToJ
                 )}
                 {publishes && camOn && cameras > 1 && (
                   <MenuItem icon={<FlipIcon className="size-5" />} label="Switch camera" onClick={run(switchCamera)} />
-                )}
-                {publishes && camOn && caps.touchUp && (
-                  <MenuItem icon={<SparkleIcon className="size-5" />} label="Touch up" checked={touchUp} onClick={() => setTouchUp(!touchUp)} />
                 )}
                 {caps.fullscreen && <MenuItem icon={<ExpandIcon className="size-5" />} label="Full screen" onClick={run(toggleFullscreen)} />}
                 {role === "host" && (
