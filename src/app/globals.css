@@ -5,8 +5,8 @@
  * buttons with black ink, white pills, indigo-tinted text. Light only: there is no dark mode.
  */
 @theme {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-manrope), sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-figtree), sans-serif;
   --font-serif: var(--font-playfair), Georgia, serif;
 
   --color-sky: #0187df; /* Howdy's top bar */

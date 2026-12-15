@@ -9,7 +9,7 @@ Date: 2026-12-05. Status: **proposed (Phase 0).** Versions are the npm `latest` 
 | Framework | **Next.js 16.5** (App Router) + **React 19.3** | Pages and short server routes in one deployable unit. First-class on Vercel. Server/client code split is enforced. | Vite SPA + separate API (two deployables, no gain) |
 | Language | **TypeScript, strict** | Brief requirement | — |
 | Styling | **Tailwind CSS 4.3** | Brief requirement. Zero runtime. Design tokens via CSS variables. | CSS Modules (fine but slower to iterate) |
-| Font | **Manrope** via `next/font/google` | Self-hosts the font at build time, so the browser makes no request to Google. Avoids layout shift. | Google Fonts `<link>` (leaks visitor IPs to Google) |
+| Font | **Figtree** via `next/font/google` | Self-hosts the font at build time, so the browser makes no request to Google. Avoids layout shift. | Google Fonts `<link>` (leaks visitor IPs to Google) |
 | Media SDK | **livekit-client 2.26** | Official, Apache-2.0. Handles signaling, simulcast, adaptive stream, dynacast, reconnection, E2EE. | Raw RTCPeerConnection (re-implementing an SFU client is forbidden by the brief and error-prone) |
 | React bindings | **@livekit/components-react 2.9**, hooks and unstyled primitives only | Saves track and participant subscription bookkeeping. | Its prefab UI and `@livekit/components-styles` (we have our own design system) |
 | Server SDK | **livekit-server-sdk 2.20** | Token minting, RoomService (create/delete/remove), webhook verification | Hand-rolled JWT (needless risk) |
