@@ -100,7 +100,7 @@ function Person({ p, isHost, onRemove }: { p: Participant; isHost: boolean; onRe
     <li className="flex h-12 items-center gap-3 rounded-[14px] px-2">
       <span
         className={`grid size-8 shrink-0 place-items-center rounded-full font-display text-xs font-semibold transition-shadow duration-150 ${toneFor(p.identity)} ${
-          speaking ? "shadow-[0_0_0_2px_var(--color-sun)]" : ""
+          speaking ? "shadow-[0_0_0_2px_var(--color-sky)]" : ""
         }`}
         aria-hidden
       >
