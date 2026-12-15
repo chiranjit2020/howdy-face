@@ -228,7 +228,7 @@ function Tile({ trackRef, compact, lift, variant }: { trackRef: TrackReferenceOr
       >
         {micMuted && !isScreen && <MicOffIcon className="size-3.5 shrink-0 text-danger" />}
         <span className="truncate">{label}</span>
-        {speaking && !isScreen && <Sparks className="shrink-0 text-sun-hover" />}
+        {speaking && !isScreen && <Sparks className="shrink-0 text-sky" />}
       </span>
       )}
     </div>

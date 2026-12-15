@@ -338,11 +338,13 @@ function CallInner({
       {/* Alone: a small card in the top-right corner, clear of the face in the middle. */}
       {alone && mode === "meeting" && (
         <div
-          className="glass appear absolute right-4 z-20 flex items-center gap-2.5 rounded-full p-1 sm:pl-3.5"
+          className="appear absolute right-4 z-20 flex h-9 items-center gap-3"
           style={{ top: "max(1rem, env(safe-area-inset-top))" }}
         >
           {/* Phones show the button alone, so it stays clear of the connection label. */}
-          <p className="hidden text-sm font-medium sm:block">You&apos;re the first one here</p>
+          <p className={`hidden text-sm font-semibold sm:block ${onVideo ? "text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]" : "text-text"}`}>
+            You&apos;re the first one here
+          </p>
           <Button variant="primary" className="!min-h-8 gap-1.5 !px-3 text-sm" aria-label="Invite people" onClick={() => void share()}>
             <LinkIcon className="size-4" />
             Invite
