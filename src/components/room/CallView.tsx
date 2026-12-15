@@ -335,15 +335,18 @@ function CallInner({
         )}
       </div>
 
+      {/* Alone: a small card in the top-right corner, clear of the face in the middle. */}
       {alone && mode === "meeting" && (
-        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
-          <div className="glass appear pointer-events-auto flex flex-col items-center gap-3 rounded-[24px] px-6 py-5 text-center">
-            <p className="font-display text-lg font-semibold">You&apos;re the first one here</p>
-            <Button variant="primary" onClick={() => void share()}>
-              <LinkIcon className="size-5" />
-              Invite people
-            </Button>
-          </div>
+        <div
+          className="glass appear absolute right-4 z-20 flex items-center gap-2.5 rounded-full p-1 sm:pl-3.5"
+          style={{ top: "max(1rem, env(safe-area-inset-top))" }}
+        >
+          {/* Phones show the button alone, so it stays clear of the connection label. */}
+          <p className="hidden text-sm font-medium sm:block">You&apos;re the first one here</p>
+          <Button variant="primary" className="!min-h-8 gap-1.5 !px-3 text-sm" aria-label="Invite people" onClick={() => void share()}>
+            <LinkIcon className="size-4" />
+            Invite
+          </Button>
         </div>
       )}
 
