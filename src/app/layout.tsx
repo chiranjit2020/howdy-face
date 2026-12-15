@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Manrope, Playfair_Display } from "next/font/google";
+import { Bricolage_Grotesque, Figtree, Playfair_Display } from "next/font/google";
 import { connection } from "next/server";
 import { shareMetadata, siteUrl } from "@/lib/share-card";
 import "./globals.css";
 
-// next/font downloads Manrope at build time and serves it from this origin,
+// next/font downloads Figtree at build time and serves it from this origin,
 // so visitors never contact Google.
-const manrope = Manrope({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-manrope" });
+const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-figtree" });
 // Howdy's own pairing: Bricolage Grotesque for headings, Playfair italic for one accent phrase.
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-bricolage" });
 const playfair = Playfair_Display({ subsets: ["latin"], weight: ["500"], style: ["italic"], variable: "--font-playfair" });
@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Render per request, so each page gets the fresh CSP nonce from src/proxy.ts.
   await connection();
   return (
-    <html lang="en" className={`${manrope.variable} ${bricolage.variable} ${playfair.variable}`}>
+    <html lang="en" className={`${figtree.variable} ${bricolage.variable} ${playfair.variable}`}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );
