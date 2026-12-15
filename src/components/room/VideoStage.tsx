@@ -198,7 +198,7 @@ function Tile({ trackRef, compact, lift, variant }: { trackRef: TrackReferenceOr
   return (
     <div
       className={`group relative size-full overflow-hidden transition-shadow duration-150 ${variant === "full" ? "" : variant === "pip" ? "rounded-[16px]" : "rounded-[20px]"} ${showVideo ? "bg-sunken" : toneFor(p.identity)} ${
-        speaking && !isScreen ? "shadow-[inset_0_0_0_2px_var(--color-sun)]" : ""
+        speaking && !isScreen ? "shadow-[inset_0_0_0_2px_var(--color-sky)]" : ""
       }`}
     >
       {showVideo ? (
