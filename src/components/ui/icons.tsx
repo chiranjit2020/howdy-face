@@ -70,6 +70,9 @@ export const NoAccountIcon = ({ className }: P) => (
 export const NoRecordIcon = ({ className }: P) => (
   <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3" /><path d="M6 6l12 12" /></svg>
 );
+export const SparkleIcon = ({ className }: P) => (
+  <svg {...base} className={className}><path d="M11 4l1.8 4.7 4.7 1.8-4.7 1.8L11 17l-1.8-4.7-4.7-1.8 4.7-1.8z" /><path d="M18.5 15v5M16 17.5h5" /></svg>
+);
 export const ClockIcon = ({ className }: P) => (
   <svg {...base} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
 );

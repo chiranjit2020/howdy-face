@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/copy-mediapipe.mjs",
     "setup:lan": "node scripts/setup-lan.mjs",
     "lan": "next build && node server.mjs",
     "lan:dev": "node server.mjs --dev",
@@ -22,6 +23,7 @@
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",
+    "@livekit/track-processors": "^0.9.0",
     "livekit-client": "^2.26.2",
     "livekit-server-sdk": "^2.20.1",
     "next": "^16.5.0",
